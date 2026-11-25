@@ -181,3 +181,65 @@ befejeződött.
 
 A következő fejlesztési lépés a Flutter-alkalmazás
 inicializálása.
+
+---
+
+## 2026.11.25. – Flutter-projekt inicializálása
+
+### Cél
+
+A Budgiet mobilalkalmazás Flutter-alapú
+alkalmazásprojektjének létrehozása és a generált
+műszaki konfiguráció ellenőrzése.
+
+### Elvégzett feladatok
+
+- Flutter-projekt létrehozása az app könyvtárban.
+- Android és iOS platformprojektek generálása.
+- Könyvtárstruktúra ellenőrzése.
+- Git repository integráció ellenőrzése.
+- Projektkonfiguráció ellenőrzése.
+- Függőségverziók ellenőrzése.
+- Statikus kódelemzési konfiguráció vizsgálata.
+- Verziókezelési kizárások ellenőrzése.
+- Android buildkonfiguráció ellenőrzése.
+- Android SDK- és NDK-verziók meghatározása.
+- iOS platformkonfiguráció ellenőrzése.
+- Gradle Wrapper állományok ellenőrzése.
+- Generált alkalmazás forráskódjának vizsgálata.
+- Generált widget teszt tartalmi ellenőrzése.
+- Inicializálási dokumentáció elkészítése.
+
+### Műszaki döntések
+
+- Android és iOS célplatformok használata.
+- Kotlin és Swift natív platformnyelvek alkalmazása.
+- com.budgiet.budgiet alkalmazásazonosító használata.
+- Flutter által biztosított SDK-alapértékek megtartása.
+- Generált statikus kódelemzési szabályok megtartása.
+- Generált verziókezelési kizárások megtartása.
+- Az eredeti demonstrációs alkalmazás megőrzése
+  az első működési ellenőrzéshez.
+- Alkalmazásspecifikus függőségek telepítésének
+  elhalasztása az architektúra kialakításáig.
+
+### Felmerült problémák
+
+DEV-INIT-001: a flutter create parancs
+--ios-language paramétere elavult.
+
+A figyelmeztetés nem befolyásolta a projekt
+sikeres létrehozását, ezért újragenerálásra
+nem volt szükség.
+
+### Kapcsolódó dokumentáció
+
+[Flutter-projekt inicializálása](project-initialization.md)
+
+### Állapot
+
+A Flutter-projekt inicializálása és műszaki
+konfigurációjának ellenőrzése befejeződött.
+
+A következő fejlesztési lépés a generált
+alapalkalmazás fordítása, futtatása és tesztelése.
