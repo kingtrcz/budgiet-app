@@ -578,3 +578,95 @@ Létrejött az ADR-001, amely dokumentálja a választott alkalmazásarchitektú
 ### Következő lépés
 
 010. Technológiai döntések és fejlesztési függőségek meghatározása.
+
+## 010. Technológiai döntések és fejlesztési függőségek meghatározása
+
+**Dátum:** 2026.11.25.
+
+**Állapot:** A technológiai tervezés első verziója elkészült.
+
+### Cél
+
+A korábban meghatározott rendszerarchitektúrához, funkcionális és nemfunkcionális követelményekhez illeszkedő technológiai eszköztár kiválasztása, a fejlesztési komplexitás és a rendelkezésre álló idő figyelembevételével.
+
+### Elvégzett feladatok
+
+- A korábban kiválasztott technológiai alapok áttekintése.
+- Állapotkezelési alternatívák összehasonlítása.
+- Navigációs megoldások összehasonlítása.
+- Hitelesítési szolgáltatások összehasonlítása.
+- Helyi adatkezelési megoldások összehasonlítása.
+- Pénzügyi adatok reprezentációjának meghatározása.
+- Kiegészítő fejlesztési és tesztelési csomagok kiválasztása.
+- Függőségek bevezetési sorrendjének meghatározása.
+- Technológiai kompatibilitás ellenőrzési stratégiájának kialakítása.
+- Technológiai döntések dokumentálása.
+
+### Meghozott döntések
+
+| Terület | Választott technológia |
+|---|---|
+| Programozási nyelv | Dart |
+| Mobilalkalmazás-keretrendszer | Flutter |
+| Állapotkezelés | Riverpod |
+| Dependency injection | Riverpod |
+| Navigáció | GoRouter |
+| Hitelesítés | Firebase Authentication |
+| Helyi adatbázis | SQLite |
+| Adatbázis-kezelés | Drift |
+| Adatbáziskód generálása | drift_dev, build_runner |
+| Rekordazonosítók | UUID v4 |
+| Pénzösszegek tárolása | INTEGER, minor units |
+| Decimális számítások | decimal |
+| Dátum- és pénznemformázás | intl |
+| Tesztelhető időkezelés | clock |
+| Diagramok | fl_chart |
+| Biztonságos tárolás | flutter_secure_storage, szükség szerint |
+| HTTP-kommunikáció | http |
+| Helyi rendszerértesítések | flutter_local_notifications |
+| Időzónák kezelése | timezone |
+| Egység- és widgettesztelés | flutter_test |
+| Teszthelyettesítők | mocktail |
+| Integrációs tesztelés | integration_test |
+| Statikus kódelemzés | flutter_lints |
+
+### Függőségek kezelése
+
+A külső csomagok bevezetése fokozatosan, a tényleges implementációs igények alapján történik. A csomagok telepítése előtt ellenőrizni kell azok SDK- és platformkompatibilitását, licencfeltételeit és ismert biztonsági problémáit.
+
+A ténylegesen feloldott függőségverziókat a verziókezelés alatt álló pubspec.lock fájl rögzíti.
+
+A Riverpod esetében kezdetben nem alkalmazunk kódgenerálást. A Drift adatbázisréteg esetében kódgenerálás alkalmazása tervezett.
+
+### Későbbi fejlesztési prioritások
+
+- Cloud Firestore alapú felhőszinkronizáció.
+- Firebase Cloud Messaging alapú távoli értesítések.
+- Biometrikus hitelesítés.
+
+Ezek nem képezik az elsődleges helyi pénzügyi funkciók működésének előfeltételét.
+
+### Architekturális döntési rekord
+
+Létrejött az ADR-002, amely dokumentálja a technológiai alternatívákat, a választott megoldásokat, azok indoklását és következményeit.
+
+### Nyitott kérdések és korlátozások
+
+- Az új függőségek telepítése és kompatibilitási ellenőrzése még nem történt meg.
+- A konkrét csomagverziók a telepítés során kerülnek meghatározásra.
+- A Firebase-projekt létrehozása és konfigurálása hátravan.
+- Az offline munkamenet részletes biztonsági szabályai még nem véglegesek.
+- Az adatbázis-titkosítás megvalósítása még nem eldöntött.
+- Az árfolyamok tárolási és kerekítési szabályait az adatmodell kialakításakor szükséges pontosítani.
+- Az iOS build és futtatás továbbra sem igazolt.
+- A technológiai összehasonlítás kvalitatív értékelésen, nem teljesítménymérésen alapul.
+- A szakirodalmi és technológiai források teljes körű ellenőrzése hátravan.
+
+### Létrehozott dokumentáció
+
+- [Technológiai stack](../architecture/technology-stack.md)
+- [ADR-002 – Technológiai eszköztár kiválasztása](../decisions/ADR-002-technology-selection.md)
+
+### Következő lépés
+
+011. Adatmodell és adatbázisséma kialakítása.
