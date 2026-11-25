@@ -670,3 +670,31 @@ Létrejött az ADR-002, amely dokumentálja a technológiai alternatívákat, a 
 ### Következő lépés
 
 011. Adatmodell és adatbázisséma kialakítása.
+
+## 011. Adatmodell és adatbázisséma kialakítása
+
+**Dátum:** 2026.11.25.
+
+**Állapot:** Logikai célmodell dokumentálva; fizikai implementáció hátravan.
+
+### Eredmény
+
+- 23 célentitás, ebből 2 opcionális szimulációs tábla; mezőszintű adatszótár, kulcsok, kapcsolatok, indexjavaslatok.
+- Esemény és egyenleghatás elkülönítése, számított egyenlegek, INTEGER minor units, Decimal árfolyam, half-up kerekítés.
+- Történeti revíziók, rendszeres előfordulások és keretkonfigurációk pillanatképei.
+- Felhasználónkénti adatbázis, FK-ellenőrzés, atomikus műveletek és verziózott migráció.
+- 20 tervezett kritikus adatbázis-teszt; végrehajtás még nem történt.
+
+### Dokumentumok
+
+- [Adatmodell](../database/data-model.md)
+- [ER-diagram](../database/erd.md)
+- [ADR-003](../decisions/ADR-003-database-design.md)
+
+### Korlátozások
+
+A Mermaid megjelenítés, Drift-séma, indexhatékonyság és migráció még nem ellenőrzött. A devizás visszatérítések, történeti keretértékelés, lezárt célérték, offline biztonság és szinkronizáció részletes szabályai nyitottak. A célmodell nem azonos az első fizikai sémával.
+
+### Következő lépés
+
+012–013. Alkalmazásstruktúra, navigáció és implementációs sorrend.
