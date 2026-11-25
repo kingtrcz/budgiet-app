@@ -340,3 +340,74 @@ fejlesztői környezetben újra előállítható.
 Az iOS-platform tényleges futtatása
 a Windows-alapú fejlesztői környezet miatt
 továbbra sem került ellenőrzésre.
+
+## 007. Funkcionális követelmények meghatározása
+
+**Dátum:** 2026.11.25.
+**Állapot:** A specifikáció első tervezete elkészült.
+
+### Cél
+
+A Budgiet funkcionális hatókörének, üzleti szabályainak, modulfüggőségeinek és tervezett elfogadási kritériumainak meghatározása a részletes műszaki tervezés és implementáció megkezdése előtt.
+
+### Elvégzett feladatok
+
+- Az alkalmazás funkcionális hatókörének meghatározása.
+- A hat fő pénzügyi modul specifikálása.
+- Az öt támogató funkcionális egység specifikálása.
+- Egyedi követelményazonosítók kialakítása.
+- MoSCoW-alapú prioritások meghatározása.
+- Üzleti szabályok dokumentálása.
+- Elfogadási tesztesetek előzetes meghatározása.
+- Modulok közötti függőségek áttekintése.
+- Előzetes követelménykonzisztencia-ellenőrzés.
+- A szakdolgozati implementáció elsődleges hatókörének meghatározása.
+
+### Meghatározott funkcionális egységek
+
+| Azonosító | Megnevezés |
+|---|---|
+| M01 | Számlák kezelése |
+| M02 | Tranzakciók kezelése |
+| M03 | Rendszeres pénzügyi események |
+| M04 | Költségkeretek kezelése |
+| M05 | Megtakarítási célok |
+| M06 | Elemzések és pénzügyi előrejelzések |
+| S01 | Felhasználói fiók |
+| S02 | Kezdeti beállítási asszisztens |
+| S03 | Alkalmazásbeállítások |
+| S04 | Értesítések |
+| S05 | Offline működés és szinkronizáció |
+
+### Eredmények
+
+- 11 funkcionális egység.
+- 263 funkcionális követelmény.
+- 138 üzleti szabály.
+- 184 tervezett elfogadási teszt.
+
+### Meghozott döntések
+
+- Mind a hat fő pénzügyi modul alapvető funkcionalitása az elsődleges fejlesztési hatókör része.
+- A teljes termékvízió és a szakdolgozati implementáció hatóköre elkülönül.
+- Az alkalmazás offline-first működése elsődleges követelmény.
+- A Cloud Firestore-alapú szinkronizáció és a többeszközös működés másodlagos fejlesztési prioritást kap.
+- A pénzügyi előrejelzések determinisztikus, eseményalapú számításokra épülnek.
+- A pénzügyi tanácsadás szabályalapú mechanizmussal valósul meg.
+- A mesterséges intelligencián alapuló funkcionalitás nem része az első implementációnak.
+
+### Nyitott kérdések és korlátozások
+
+A részletes árfolyamkezelési, időszakkezelési, hitelesítési, értesítési és szinkronizációs szabályok a további tervezés során pontosítandók.
+
+A követelményspecifikáció 1.0-draft verziója nem igazolja a funkciók implementációját vagy az elfogadási tesztek sikeres végrehajtását.
+
+Az egyedi követelmények implementációs hatóköre további pontosítást igényel.
+
+### Létrehozott dokumentáció
+
+- [Funkcionális követelményspecifikáció](../requirements/functional-requirements.md)
+
+### Következő lépés
+
+008. Nemfunkcionális követelmények meghatározása.
