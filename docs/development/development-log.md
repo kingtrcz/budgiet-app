@@ -62,13 +62,68 @@ verziókezelés és dokumentációs környezet kialakítása.
 | README.md fájl létrehozása | Sikeres |
 | .gitignore fájl létrehozása | Sikeres |
 
+### Verziókezelés és távoli repository
+
+A projekt verziókezeléséhez helyi Git repository és
+privát GitHub repository került kialakításra.
+
+| Tulajdonság | Érték |
+|---|---|
+| Repository neve | budgiet-app |
+| Távoli szolgáltató | GitHub |
+| Repository címe | https://github.com/kingtrcz/budgiet-app |
+| Láthatóság | Private |
+| Elsődleges ág | main |
+| Távoli ág | origin/main |
+| Kapcsolati protokoll | HTTPS |
+| Első commit azonosítója | 89cb40f |
+| Első commit állományainak száma | 16 |
+
+A korábbi fejlesztési iteráció verziótörténetének
+megőrzése érdekében új távoli repository került
+létrehozásra.
+
+Az üres projektkönyvtárak megőrzését .gitkeep fájlok
+biztosítják. A commitüzenetek megfogalmazása a
+Conventional Commits elnevezési konvenciót követi.
+
+Az első commit a projekt könyvtárstruktúráját,
+a kezdeti dokumentációt, a verziókezelési kizárási
+szabályokat és az öt vizuális referenciaképet tartalmazza.
+
+### Verziókezelési ellenőrzések
+
+| Ellenőrzés | Eredmény |
+|---|---|
+| Commitra előkészített állományok ellenőrzése | Sikeres |
+| Formázási hibák ellenőrzése | Nem jelzett hibát |
+| Első commit létrehozása | Sikeres |
+| Távoli repository létrehozása | Sikeres |
+| Helyi és távoli repository összekapcsolása | Sikeres |
+| Első feltöltés | Sikeres |
+| Távoli ág követési kapcsolatának beállítása | Sikeres |
+| Helyi és távoli commit egyezősége | Sikeres |
+
 ### Felmerült problémák
 
-Az eddigi inicializálási lépések során nem merült fel
-a munkát akadályozó probléma.
+A Git alapértelmezett konfigurációja a magyar ékezetes
+fájlneveket escape-szekvenciákkal jelenítette meg.
+A probléma a core.quotepath helyi konfigurációs
+beállítás módosításával került megoldásra.
+
+Az eredetileg tervezett budgiet repositorynév már
+foglalt volt, ezért az új távoli repository
+budgiet-app néven került létrehozásra.
+
+A fejlesztést akadályozó további probléma nem merült fel.
 
 ### Állapot
 
-A projekt inicializálása folyamatban van.
-A mobilalkalmazás forráskódjának létrehozása még nem
-kezdődött meg.
+A projekt könyvtárstruktúrájának kialakítása és
+a verziókezelés előkészítése befejeződött.
+
+A következő fejlesztési szakasz a fejlesztői környezet
+ellenőrzése és konfigurálása.
+
+A mobilalkalmazás forráskódjának létrehozása még
+nem kezdődött meg.
