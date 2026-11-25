@@ -243,3 +243,100 @@ konfigurációjának ellenőrzése befejeződött.
 
 A következő fejlesztési lépés a generált
 alapalkalmazás fordítása, futtatása és tesztelése.
+
+---
+
+## 2026.11.25. – Alapalkalmazás futtatása és ellenőrzése
+
+### Cél
+
+A generált Flutter-alapalkalmazás
+működőképességének igazolása és egy ellenőrzött
+technikai kiindulási állapot kialakítása.
+
+### Elvégzett feladatok
+
+- Statikus kódelemzés.
+- Automatizált widget teszt futtatása.
+- Android debug APK előállítása.
+- Android emulátoros telepítés és futtatás.
+- Emulátoros megjelenítési probléma elhárítása.
+- Manuális funkcionális tesztelés.
+- Hot reload ellenőrzése.
+- Hot restart ellenőrzése.
+- Képernyőképek készítése.
+- GitHub repository független klónozása.
+- Függőségek helyreállítása a tiszta klónban.
+- Statikus kódelemzés és widget teszt
+  megismétlése a tiszta klónban.
+- Android debug build előállítása
+  a tiszta klónból.
+- Tesztelési dokumentáció elkészítése.
+
+### Eredmények
+
+| Ellenőrzés | Eredmény |
+|---|---|
+| Statikus kódelemzés | Nincs jelzett probléma |
+| Widget teszt | 1/1 sikeres |
+| Első Android build | 102,2 másodperc |
+| Debug APK mérete | 158 002 808 bájt |
+| Emulátoros futtatás | Sikeres |
+| Manuális funkcionális teszt | Sikeres |
+| Hot reload | 255 ms |
+| Hot restart | 2084 ms |
+| Tiszta Git-klón build | 39,4 másodperc |
+| Összesített baseline tesztek | 8/8 sikeres |
+
+### Felmerült problémák
+
+DEV-ENV-001:
+Az aktuális PowerShell-munkamenet nem
+örökölte az ADB elérési útvonalát.
+
+A munkamenet PATH változójának aktualizálása
+megoldotta a problémát.
+
+DEV-RUN-001:
+Az Android emulátor fekete képernyőt mutatott.
+
+A képernyő ADB-n keresztül történő
+felébresztése és feloldása megszüntette
+a hibajelenséget.
+
+A problémák elhárítása nem igényelt
+alkalmazásszintű forráskód-módosítást.
+
+### Műszaki döntések
+
+- A Flutter alapértelmezett renderelési
+  konfigurációjának megtartása.
+- A generált függőségi konfiguráció
+  változatlan megőrzése.
+- A generált verziókezelési kizárások
+  megtartása.
+- A működő alapalkalmazás megőrzése
+  ellenőrzött technikai kiindulási állapotként.
+
+### Kapcsolódó dokumentáció
+
+[Alapalkalmazás ellenőrzése](../testing/baseline-verification.md)
+
+### Vizuális bizonyítékok
+
+- docs/screenshots/baseline/baseline-initial.png
+- docs/screenshots/baseline/baseline-counter.png
+
+### Állapot
+
+A generált Flutter-alapalkalmazás ellenőrzése
+sikeresen befejeződött.
+
+Az alkalmazás Android-platformra fordítható,
+emulált eszközön futtatható, valamint a
+verziókezelt forráskódból a vizsgált
+fejlesztői környezetben újra előállítható.
+
+Az iOS-platform tényleges futtatása
+a Windows-alapú fejlesztői környezet miatt
+továbbra sem került ellenőrzésre.
