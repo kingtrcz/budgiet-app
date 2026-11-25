@@ -383,7 +383,7 @@ A Budgiet funkcionális hatókörének, üzleti szabályainak, modulfüggősége
 
 - 11 funkcionális egység.
 - 263 funkcionális követelmény.
-- 138 üzleti szabály.
+- 148 üzleti szabály.
 - 184 tervezett elfogadási teszt.
 
 ### Meghozott döntések
@@ -411,3 +411,92 @@ Az egyedi követelmények implementációs hatóköre további pontosítást ig�
 ### Következő lépés
 
 008. Nemfunkcionális követelmények meghatározása.
+
+## 008. Nemfunkcionális követelmények meghatározása
+
+**Dátum:** 2026.11.25.
+
+**Állapot:** A specifikáció első tervezete elkészült.
+
+### Cél
+
+A Budgiet alkalmazás minőségi követelményeinek, működési feltételeinek és ellenőrzési kritériumainak meghatározása a rendszerarchitektúra kialakítása előtt.
+
+### Elvégzett feladatok
+
+- Nemfunkcionális követelménykategóriák meghatározása.
+- Egyedi követelményazonosítók kialakítása.
+- MoSCoW-alapú prioritások meghatározása.
+- Előzetes teljesítménycélok meghatározása.
+- Reprezentatív tesztadatmennyiségek meghatározása.
+- Előzetes biztonsági fenyegetésmodell kialakítása.
+- Használhatósági és hozzáférhetőségi kritériumok meghatározása.
+- Platformkompatibilitási követelmények dokumentálása.
+- Offline működési feltételek meghatározása.
+- Kódminőségi és tesztelhetőségi követelmények meghatározása.
+- Tervezett ellenőrzési módszerek dokumentálása.
+- Követelménykonzisztencia-vizsgálat.
+- A funkcionális követelmények összesítésében szereplő számlálási hiba javítása.
+
+### Eredmények
+
+| Kategória | Követelmények | Tervezett ellenőrzések |
+|---|---:|---:|
+| Teljesítmény | 12 | 10 |
+| Erőforrás-hatékonyság | 8 | 4 |
+| Megbízhatóság | 12 | 10 |
+| Adatintegritás | 18 | 19 |
+| Biztonság | 20 | 15 |
+| Adatvédelem | 12 | 9 |
+| Használhatóság | 18 | 16 |
+| Hozzáférhetőség | 12 | 12 |
+| Kompatibilitás | 12 | 14 |
+| Offline működés | 16 | 18 |
+| Karbantarthatóság | 18 | 10 |
+| Bővíthetőség | 12 | 8 |
+| Tesztelhetőség | 16 | 12 |
+| **Összesen** | **186** | **157** |
+
+### Meghozott döntések
+
+- A pénzügyi adatok pontossága és integritása elsődleges minőségi követelmény.
+- A helyi adatbázis az alkalmazás elsődleges adatforrása.
+- A felhőszinkronizációhoz kapcsolódó kritikus biztonsági és adatintegritási követelmények feltételesen kötelezőek.
+- A teljesítménytesztek elsődleges adatmennyisége 2000 tranzakció.
+- A nagyobb adatmennyiséggel végzett vizsgálatok 10 000 tranzakciót tartalmazó tesztadatbázison történnek.
+- A teljesítményértékelés elsődleges mutatója az ismételt mérések mediánja.
+- A felhasználói felület eltérő logikai képernyőméretekhez alkalmazkodik.
+- A pénzügyi információk nem kizárólag színekkel kerülnek megkülönböztetésre.
+- A kritikus üzleti logika automatizált tesztelése kötelező.
+- Nem kerül meghatározásra kötelező százalékos kódlefedettségi cél.
+- A rendszerarchitektúra kialakításakor a modularitás, karbantarthatóság és indokolt bővíthetőség alapvető szempont.
+
+### Dokumentációs korrekció
+
+A funkcionális követelményspecifikáció egyedi azonosítóinak PowerShell-alapú ellenőrzése a következő eredményt adta:
+
+- Funkcionális követelmények: 263.
+- Üzleti szabályok: 148.
+- Tervezett elfogadási tesztek: 184.
+
+A korábbi 138-as üzletiszabály-darabszám hibás összesítésből származott. A korrekció nem érinti az egyedi követelmények tartalmát.
+
+### Nyitott kérdések és korlátozások
+
+A teljesítménycélok előzetes értékek, teljesülésük még nem igazolt.
+
+Az iOS-specifikus tesztek végrehajtásához megfelelő Apple fejlesztési és tesztkörnyezet szükséges.
+
+A hitelesítés, az offline munkamenet, a helyi adattitkosítás és az árfolyamkezelés részletes műszaki szabályai a további tervezés során pontosítandók.
+
+A hivatalos szabványhivatkozások ellenőrzése és a teljes követelmény–teszteset megfeleltetés még nem történt meg.
+
+A dokumentáció 1.0-draft verziója nem igazolja a követelmények implementációját vagy a tervezett tesztek sikeres végrehajtását.
+
+### Létrehozott dokumentáció
+
+- [Nemfunkcionális követelményspecifikáció](../requirements/non-functional-requirements.md)
+
+### Következő lépés
+
+009. Rendszerarchitektúra kialakítása.
