@@ -127,3 +127,57 @@ ellenőrzése és konfigurálása.
 
 A mobilalkalmazás forráskódjának létrehozása még
 nem kezdődött meg.
+
+---
+
+## 2026.11.25. – Fejlesztői környezet ellenőrzése
+
+### Cél
+
+A Budgiet mobilalkalmazás fejlesztéséhez szükséges
+eszközök és környezeti konfigurációk ellenőrzése.
+
+### Elvégzett feladatok
+
+- Flutter és Dart SDK verzióinak ellenőrzése.
+- Flutter release channel ellenőrzése.
+- Flutter Doctor diagnosztika futtatása.
+- Android SDK és Java-környezet ellenőrzése.
+- Android Studio verziójának rögzítése.
+- Visual Studio Code és bővítményeinek ellenőrzése.
+- Elsődleges Android-emulátor elindítása.
+- ADB környezeti konfiguráció javítása.
+- Virtuális teszteszköz műszaki paramétereinek rögzítése.
+- iOS fejlesztési és tesztelési korlátok meghatározása.
+- Fejlesztői környezet dokumentálása.
+
+### Műszaki döntések
+
+- A meglévő Flutter SDK-verzió megtartása.
+- A Flutter stable kiadási csatorna használata.
+- Visual Studio Code használata elsődleges
+  kódszerkesztőként.
+- Pixel 7 virtuális eszköz használata elsődleges
+  Android teszteszközként.
+- Android használata elsődleges futtatási és
+  tesztelési platformként.
+
+### Felmerült problémák
+
+DEV-ENV-001: az ADB közvetlen parancssori elérése
+nem működött.
+
+A probléma a felhasználói PATH környezeti változó
+kiegészítésével megoldódott.
+
+### Kapcsolódó dokumentáció
+
+[Fejlesztői környezet](development-environment.md)
+
+### Állapot
+
+A fejlesztői környezet diagnosztikai ellenőrzése
+befejeződött.
+
+A következő fejlesztési lépés a Flutter-alkalmazás
+inicializálása.
