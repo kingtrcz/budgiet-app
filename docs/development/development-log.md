@@ -500,3 +500,81 @@ A dokumentáció 1.0-draft verziója nem igazolja a követelmények implementác
 ### Következő lépés
 
 009. Rendszerarchitektúra kialakítása.
+
+## 009. Rendszerarchitektúra kialakítása
+
+**Dátum:** 2026.11.25.
+
+**Állapot:** Az architekturális terv első verziója elkészült.
+
+### Cél
+
+A funkcionális és nemfunkcionális követelmények alapján olyan rendszerarchitektúra kialakítása, amely biztosítja az alkalmazás moduláris felépítését, karbantarthatóságát, tesztelhetőségét, offline működését és későbbi bővíthetőségét.
+
+### Elvégzett feladatok
+
+- Architekturális célok és korlátozások meghatározása.
+- Alternatív architekturális megközelítések összehasonlítása.
+- Architekturális minta kiválasztása.
+- Magas szintű rendszerarchitektúra kialakítása.
+- Logikai rétegek és felelősségi körök meghatározása.
+- Forráskódszintű függőségi szabályok meghatározása.
+- Funkcionális modulok közötti kapcsolatok feltérképezése.
+- Közös üzleti komponensek azonosítása.
+- Adatáramlási és tranzakciós folyamatok megtervezése.
+- Offline-first adatkezelési stratégia meghatározása.
+- Hitelesítési és biztonsági architektúra megtervezése.
+- Egységes hibakezelési stratégia kialakítása.
+- Architekturális kockázatok azonosítása.
+- Architekturális döntések dokumentálása.
+
+### Meghozott döntések
+
+| Terület | Választott megközelítés |
+|---|---|
+| Rendszerarchitektúra | Moduláris, rétegzett architektúra |
+| Architekturális alapelvek | Clean Architecture |
+| Prezentációs réteg | MVVM |
+| Forráskód szervezése | Feature-first |
+| Adatkezelési minta | Repository pattern |
+| Adatkezelési stratégia | Offline-first |
+| Függőségkezelés | Dependency injection |
+| Helyi adattárolás | SQLite, Drift |
+| Felhasználói adatok elkülönítése | Felhasználónkénti helyi adatbázis |
+| Üzleti logika | Elkülönített Dart-komponensek |
+| Összetett pénzügyi műveletek | Atomikus adatbázis-tranzakciók |
+| Pénzügyi tanácsadás | Determinisztikus, szabályalapú működés |
+
+### Architekturális rétegek
+
+1. Presentation Layer.
+2. Domain Layer.
+3. Data Layer.
+4. Infrastructure Layer.
+
+A Domain réteg nem függhet a konkrét felhasználói felületi és adatbázis-technológiáktól. A rétegek együttműködését meghatározott interfészek és az alkalmazás inicializálásáért felelős composition root biztosítja.
+
+A Clean Architecture alapelveit a projekt méretéhez és komplexitásához igazítva alkalmazzuk, elkerülve az indokolatlan absztrakciókat.
+
+### Architekturális döntési rekord
+
+Létrejött az ADR-001, amely dokumentálja a választott alkalmazásarchitektúrát, a megvizsgált alternatívákat, a döntés indoklását és várható következményeit.
+
+### Nyitott kérdések és korlátozások
+
+- Az állapotkezelési és navigációs technológiák kiválasztása még nem történt meg.
+- A konkrét dependency injection megoldás meghatározása hátravan.
+- A hitelesítési szolgáltató és az offline munkamenet részletes szabályai még nem véglegesek.
+- Az adatbázisséma kialakítása külön tervezési lépésben történik.
+- A felhőszinkronizáció későbbi integrációs lehetőség, nem igazoltan működő funkció.
+- Az architekturális összehasonlítás szakirodalmi hivatkozásainak ellenőrzése hátravan.
+- A tervezett architektúra megfelelősége implementációval és teszteléssel igazolandó.
+
+### Létrehozott dokumentáció
+
+- [Rendszerarchitektúra](../architecture/system-architecture.md)
+- [ADR-001 – Alkalmazásarchitektúra](../decisions/ADR-001-application-architecture.md)
+
+### Következő lépés
+
+010. Technológiai döntések és fejlesztési függőségek meghatározása.
