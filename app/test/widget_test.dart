@@ -1,10 +1,21 @@
+import 'package:budgiet/features/accounts/presentation/providers/account_providers.dart';
+import 'package:budgiet/features/accounts/domain/account.dart';
 import 'package:budgiet/app/app.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   testWidgets('Budgiet starts and navigates between sections', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: BudgietApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsProvider.overrideWith(
+            (ref) => Stream.value(<FinancialAccount>[]),
+          ),
+        ],
+        child: const BudgietApp(),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Pénzügyi áttekintés'), findsOneWidget);
     for (final entry in const {
@@ -23,7 +34,16 @@ void main() {
     expect(find.text('A beállítások fejlesztés alatt állnak.'), findsOneWidget);
   });
   testWidgets('Quick entry opens transaction screen', (tester) async {
-    await tester.pumpWidget(const ProviderScope(child: BudgietApp()));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          accountsProvider.overrideWith(
+            (ref) => Stream.value(<FinancialAccount>[]),
+          ),
+        ],
+        child: const BudgietApp(),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Új tranzakció'));
     await tester.pumpAndSettle();
