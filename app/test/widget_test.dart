@@ -1,3 +1,5 @@
+import 'package:budgiet/infrastructure/database/app_database.dart';
+import 'package:budgiet/features/transactions/presentation/providers/transaction_providers.dart';
 import 'package:budgiet/features/accounts/presentation/providers/account_providers.dart';
 import 'package:budgiet/features/accounts/domain/account.dart';
 import 'package:budgiet/app/app.dart';
@@ -9,6 +11,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          transactionsProvider.overrideWith(
+            (ref) => Stream.value(<Transaction>[]),
+          ),
+          categoriesProvider.overrideWith((ref) => Stream.value(<Category>[])),
           accountsProvider.overrideWith(
             (ref) => Stream.value(<FinancialAccount>[]),
           ),
@@ -37,6 +43,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          transactionsProvider.overrideWith(
+            (ref) => Stream.value(<Transaction>[]),
+          ),
+          categoriesProvider.overrideWith((ref) => Stream.value(<Category>[])),
           accountsProvider.overrideWith(
             (ref) => Stream.value(<FinancialAccount>[]),
           ),

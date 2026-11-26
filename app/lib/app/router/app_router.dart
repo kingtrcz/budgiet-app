@@ -1,3 +1,5 @@
+import '../../infrastructure/database/app_database.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -72,14 +74,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/transactions/new',
-        builder: (context, state) => Scaffold(
-          appBar: AppBar(title: const Text('Új tranzakció')),
-          body: const SectionScreen(
-            icon: Icons.add,
-            title: 'Tranzakció rögzítése',
-            description: 'Az űrlap később készül el.',
-          ),
-        ),
+        builder: (context, state) =>
+            TransactionForm(existing: state.extra as Transaction?),
       ),
     ],
   );

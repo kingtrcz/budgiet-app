@@ -31,12 +31,82 @@ class Accounts extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-@DriftDatabase(tables: [Currencies, Accounts])
+class Categories extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get type => text()();
+  TextColumn get parentId => text().nullable().references(Categories, #id)();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Transactions extends Table {
+  TextColumn get id => text()();
+  TextColumn get type => text()();
+  TextColumn get description => text()();
+  TextColumn get transactionDate => text()();
+  IntColumn get originalAmountMinor => integer()();
+  TextColumn get originalCurrencyCode => text().references(Currencies, #code)();
+  IntColumn get createdAt => integer()();
+  IntColumn get updatedAt => integer()();
+  IntColumn get deletedAt => integer().nullable()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class TransactionEntries extends Table {
+  TextColumn get id => text()();
+  TextColumn get transactionId => text().references(Transactions, #id)();
+  TextColumn get accountId => text().references(Accounts, #id)();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class TransactionCategories extends Table {
+  TextColumn get transactionId => text().references(Transactions, #id)();
+  TextColumn get categoryId => text().references(Categories, #id)();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {transactionId, categoryId};
+}
+
+@DriftDatabase(
+  tables: [
+    Currencies,
+    Accounts,
+    Categories,
+    Transactions,
+    TransactionEntries,
+    TransactionCategories,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'budgiet_dev_only'));
   AppDatabase.forTesting(super.executor);
+  Future<void> seedCategories() async {
+    for (final entry in const {
+      'salary': 'Fizetés',
+      'other_income': 'Egyéb bevétel',
+      'food': 'Élelmiszer',
+      'housing': 'Lakhatás',
+      'transport': 'Közlekedés',
+      'other_expense': 'Egyéb kiadás',
+    }.entries) {
+      await into(categories).insert(
+        CategoriesCompanion.insert(
+          id: entry.key,
+          name: entry.value,
+          type: ['salary', 'other_income'].contains(entry.key)
+              ? 'income'
+              : 'expense',
+        ),
+      );
+    }
+  }
+
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -50,6 +120,18 @@ class AppDatabase extends _$AppDatabase {
             minorUnits: c.value,
           ),
         );
+      }
+      await seedCategories();
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await transaction(() async {
+          await m.createTable(categories);
+          await m.createTable(transactions);
+          await m.createTable(transactionEntries);
+          await m.createTable(transactionCategories);
+          await seedCategories();
+        });
       }
     },
     beforeOpen: (_) async => customStatement('PRAGMA foreign_keys = ON'),

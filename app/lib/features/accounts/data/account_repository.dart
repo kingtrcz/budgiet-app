@@ -9,25 +9,26 @@ class LocalAccountRepository implements AccountRepository {
   LocalAccountRepository(this.db);
   final AppDatabase db;
   @override
-  Stream<List<FinancialAccount>> watch() =>
-      (db.select(db.accounts)
-            ..where((t) => t.archivedAt.isNull())
-            ..orderBy([(t) => OrderingTerm.asc(t.name)]))
-          .watch()
-          .map(
-            (rows) => rows
-                .map(
-                  (r) => FinancialAccount(
-                    id: r.id,
-                    name: r.name,
-                    type: r.type,
-                    currency: r.currencyCode,
-                    balance: r.openingBalanceMinor,
-                    creditLimit: r.creditLimitMinor,
-                  ),
-                )
-                .toList(),
-          );
+  Stream<List<FinancialAccount>> watch() => db
+      .customSelect(
+        'SELECT a.*, a.opening_balance_minor + COALESCE((SELECT SUM(e.amount_minor) FROM transaction_entries e JOIN transactions t ON t.id=e.transaction_id WHERE e.account_id=a.id AND t.deleted_at IS NULL),0) AS balance FROM accounts a WHERE a.archived_at IS NULL ORDER BY a.name',
+        readsFrom: {db.accounts, db.transactions, db.transactionEntries},
+      )
+      .watch()
+      .map(
+        (rows) => rows
+            .map(
+              (r) => FinancialAccount(
+                id: r.read<String>('id'),
+                name: r.read<String>('name'),
+                type: r.read<String>('type'),
+                currency: r.read<String>('currency_code'),
+                balance: r.read<int>('balance'),
+                creditLimit: r.readNullable<int>('credit_limit_minor'),
+              ),
+            )
+            .toList(),
+      );
   @override
   Future<void> save(FinancialAccount a) async {
     if (a.name.trim().isEmpty ||
@@ -62,8 +63,7 @@ class LocalAccountRepository implements AccountRepository {
       } else {
         if (old.archivedAt != null ||
             old.currencyCode != a.currency ||
-            old.type != a.type ||
-            old.openingBalanceMinor != a.balance) {
+            old.type != a.type) {
           throw StateError('A számla alapadatai nem módosíthatók.');
         }
         await (db.update(db.accounts)..where((t) => t.id.equals(a.id))).write(
@@ -82,7 +82,17 @@ class LocalAccountRepository implements AccountRepository {
     final row = await (db.select(
       db.accounts,
     )..where((t) => t.id.equals(id))).getSingle();
-    if (row.openingBalanceMinor != 0) {
+    final balance = await db
+        .customSelect(
+          'SELECT ? + COALESCE(SUM(e.amount_minor),0) AS balance FROM transaction_entries e JOIN transactions t ON t.id=e.transaction_id WHERE e.account_id=? AND t.deleted_at IS NULL',
+          variables: [
+            Variable.withInt(row.openingBalanceMinor),
+            Variable.withString(id),
+          ],
+          readsFrom: {db.transactionEntries, db.transactions},
+        )
+        .getSingle();
+    if (balance.read<int>('balance') != 0) {
       throw StateError('Csak nulla egyenlegű számla archiválható.');
     }
     final now = clock.now().millisecondsSinceEpoch;
