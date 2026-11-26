@@ -1,3 +1,4 @@
+import 'package:budgiet/features/analytics/data/offline_tools.dart';
 import 'package:budgiet/features/analytics/data/insights.dart';
 import 'package:budgiet/infrastructure/database/app_database.dart';
 import 'package:budgiet/features/accounts/data/account_repository.dart';
@@ -8,6 +9,21 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Exact currency conversion and dated scenario persistence', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final tools = OfflineTools(db);
+    await tools.saveRate('EUR', 'HUF', '400.25');
+    expect(await tools.converted(100, 'EUR', 'HUF'), 40025);
+    expect(await tools.converted(40025, 'HUF', 'EUR'), 100);
+    expect(await tools.converted(100, 'USD', 'HUF'), isNull);
+    await tools.saveScenario('Test', 'HUF', [
+      const DatedChange('2026-12-01', -500),
+    ]);
+    expect((await tools.restoreScenario('Test', 'HUF'))!.single.amount, -500);
+    await tools.deleteScenario('Test', 'HUF');
+    expect(await tools.restoreScenario('Test', 'HUF'), isNull);
+  });
   test('Currency summaries, forecast and simulation', () async {
     final db = AppDatabase.forTesting(NativeDatabase.memory());
     addTearDown(db.close);

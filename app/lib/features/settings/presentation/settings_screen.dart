@@ -5,6 +5,7 @@ import 'package:drift/drift.dart' show InsertMode;
 import '../../../core/money/money.dart';
 import '../../../infrastructure/database/app_database.dart';
 import '../../accounts/presentation/providers/account_providers.dart';
+import '../../analytics/data/offline_tools.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -46,6 +47,13 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                 ],
               ),
+              SwitchListTile(
+                title: const Text('Pénzügyi figyelmeztetések'),
+                value: values['alerts'] != 'off',
+                onChanged: (v) => save('alerts', v ? 'on' : 'off'),
+              ),
+              const Text('Manuális árfolyamok'),
+              RateEditor(db: db),
               const ListTile(
                 title: Text('Adattárolás'),
                 subtitle: Text('Helyi adatbázis • fejlesztői mód'),
@@ -59,4 +67,69 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class RateEditor extends StatefulWidget {
+  const RateEditor({super.key, required this.db});
+  final AppDatabase db;
+  @override
+  State<RateEditor> createState() => _RateEditorState();
+}
+
+class _RateEditorState extends State<RateEditor> {
+  String source = 'EUR', target = 'HUF', rate = '';
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      for (final isSource in [true, false])
+        DropdownButton<String>(
+          value: isSource ? source : target,
+          items: [
+            for (final c in Money.currencies.keys)
+              DropdownMenuItem(value: c, child: Text(c)),
+          ],
+          onChanged: (v) {
+            if (v != null) {
+              setState(() {
+                if (isSource) {
+                  source = v;
+                } else {
+                  target = v;
+                }
+              });
+            }
+          },
+        ),
+      TextField(
+        decoration: InputDecoration(labelText: '1 $source = ? $target'),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        onChanged: (v) => rate = v,
+      ),
+      TextButton(
+        onPressed: () async {
+          try {
+            await OfflineTools(widget.db).saveRate(source, target, rate);
+          } catch (e) {
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text('$e')));
+            }
+          }
+        },
+        child: const Text('Árfolyam mentése'),
+      ),
+      StreamBuilder<List<ManualRate>>(
+        stream: widget.db.select(widget.db.manualRates).watch(),
+        builder: (context, snapshot) => Column(
+          children: [
+            for (final r in snapshot.data ?? <ManualRate>[])
+              ListTile(
+                title: Text('1 ${r.source} = ${r.rate} ${r.target}'),
+                subtitle: Text(r.recordedAt.substring(0, 10)),
+              ),
+          ],
+        ),
+      ),
+    ],
+  );
 }

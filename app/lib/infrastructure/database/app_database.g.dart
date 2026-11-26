@@ -6142,6 +6142,902 @@ class BudgetOptionsCompanion extends UpdateCompanion<BudgetOption> {
   }
 }
 
+class $ManualRatesTable extends ManualRates
+    with TableInfo<$ManualRatesTable, ManualRate> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ManualRatesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _targetMeta = const VerificationMeta('target');
+  @override
+  late final GeneratedColumn<String> target = GeneratedColumn<String>(
+    'target',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _rateMeta = const VerificationMeta('rate');
+  @override
+  late final GeneratedColumn<String> rate = GeneratedColumn<String>(
+    'rate',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _recordedAtMeta = const VerificationMeta(
+    'recordedAt',
+  );
+  @override
+  late final GeneratedColumn<String> recordedAt = GeneratedColumn<String>(
+    'recorded_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [source, target, rate, recordedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'manual_rates';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ManualRate> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('target')) {
+      context.handle(
+        _targetMeta,
+        target.isAcceptableOrUnknown(data['target']!, _targetMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_targetMeta);
+    }
+    if (data.containsKey('rate')) {
+      context.handle(
+        _rateMeta,
+        rate.isAcceptableOrUnknown(data['rate']!, _rateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_rateMeta);
+    }
+    if (data.containsKey('recorded_at')) {
+      context.handle(
+        _recordedAtMeta,
+        recordedAt.isAcceptableOrUnknown(data['recorded_at']!, _recordedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_recordedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {source, target};
+  @override
+  ManualRate map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ManualRate(
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      target: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}target'],
+      )!,
+      rate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rate'],
+      )!,
+      recordedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recorded_at'],
+      )!,
+    );
+  }
+
+  @override
+  $ManualRatesTable createAlias(String alias) {
+    return $ManualRatesTable(attachedDatabase, alias);
+  }
+}
+
+class ManualRate extends DataClass implements Insertable<ManualRate> {
+  final String source;
+  final String target;
+  final String rate;
+  final String recordedAt;
+  const ManualRate({
+    required this.source,
+    required this.target,
+    required this.rate,
+    required this.recordedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['source'] = Variable<String>(source);
+    map['target'] = Variable<String>(target);
+    map['rate'] = Variable<String>(rate);
+    map['recorded_at'] = Variable<String>(recordedAt);
+    return map;
+  }
+
+  ManualRatesCompanion toCompanion(bool nullToAbsent) {
+    return ManualRatesCompanion(
+      source: Value(source),
+      target: Value(target),
+      rate: Value(rate),
+      recordedAt: Value(recordedAt),
+    );
+  }
+
+  factory ManualRate.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ManualRate(
+      source: serializer.fromJson<String>(json['source']),
+      target: serializer.fromJson<String>(json['target']),
+      rate: serializer.fromJson<String>(json['rate']),
+      recordedAt: serializer.fromJson<String>(json['recordedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'source': serializer.toJson<String>(source),
+      'target': serializer.toJson<String>(target),
+      'rate': serializer.toJson<String>(rate),
+      'recordedAt': serializer.toJson<String>(recordedAt),
+    };
+  }
+
+  ManualRate copyWith({
+    String? source,
+    String? target,
+    String? rate,
+    String? recordedAt,
+  }) => ManualRate(
+    source: source ?? this.source,
+    target: target ?? this.target,
+    rate: rate ?? this.rate,
+    recordedAt: recordedAt ?? this.recordedAt,
+  );
+  ManualRate copyWithCompanion(ManualRatesCompanion data) {
+    return ManualRate(
+      source: data.source.present ? data.source.value : this.source,
+      target: data.target.present ? data.target.value : this.target,
+      rate: data.rate.present ? data.rate.value : this.rate,
+      recordedAt: data.recordedAt.present
+          ? data.recordedAt.value
+          : this.recordedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ManualRate(')
+          ..write('source: $source, ')
+          ..write('target: $target, ')
+          ..write('rate: $rate, ')
+          ..write('recordedAt: $recordedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(source, target, rate, recordedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ManualRate &&
+          other.source == this.source &&
+          other.target == this.target &&
+          other.rate == this.rate &&
+          other.recordedAt == this.recordedAt);
+}
+
+class ManualRatesCompanion extends UpdateCompanion<ManualRate> {
+  final Value<String> source;
+  final Value<String> target;
+  final Value<String> rate;
+  final Value<String> recordedAt;
+  final Value<int> rowid;
+  const ManualRatesCompanion({
+    this.source = const Value.absent(),
+    this.target = const Value.absent(),
+    this.rate = const Value.absent(),
+    this.recordedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ManualRatesCompanion.insert({
+    required String source,
+    required String target,
+    required String rate,
+    required String recordedAt,
+    this.rowid = const Value.absent(),
+  }) : source = Value(source),
+       target = Value(target),
+       rate = Value(rate),
+       recordedAt = Value(recordedAt);
+  static Insertable<ManualRate> custom({
+    Expression<String>? source,
+    Expression<String>? target,
+    Expression<String>? rate,
+    Expression<String>? recordedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (source != null) 'source': source,
+      if (target != null) 'target': target,
+      if (rate != null) 'rate': rate,
+      if (recordedAt != null) 'recorded_at': recordedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ManualRatesCompanion copyWith({
+    Value<String>? source,
+    Value<String>? target,
+    Value<String>? rate,
+    Value<String>? recordedAt,
+    Value<int>? rowid,
+  }) {
+    return ManualRatesCompanion(
+      source: source ?? this.source,
+      target: target ?? this.target,
+      rate: rate ?? this.rate,
+      recordedAt: recordedAt ?? this.recordedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (target.present) {
+      map['target'] = Variable<String>(target.value);
+    }
+    if (rate.present) {
+      map['rate'] = Variable<String>(rate.value);
+    }
+    if (recordedAt.present) {
+      map['recorded_at'] = Variable<String>(recordedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ManualRatesCompanion(')
+          ..write('source: $source, ')
+          ..write('target: $target, ')
+          ..write('rate: $rate, ')
+          ..write('recordedAt: $recordedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SimulationScenariosTable extends SimulationScenarios
+    with TableInfo<$SimulationScenariosTable, SimulationScenario> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SimulationScenariosTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _currencyMeta = const VerificationMeta(
+    'currency',
+  );
+  @override
+  late final GeneratedColumn<String> currency = GeneratedColumn<String>(
+    'currency',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, name, currency];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'simulation_scenarios';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SimulationScenario> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('currency')) {
+      context.handle(
+        _currencyMeta,
+        currency.isAcceptableOrUnknown(data['currency']!, _currencyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_currencyMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SimulationScenario map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SimulationScenario(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      currency: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}currency'],
+      )!,
+    );
+  }
+
+  @override
+  $SimulationScenariosTable createAlias(String alias) {
+    return $SimulationScenariosTable(attachedDatabase, alias);
+  }
+}
+
+class SimulationScenario extends DataClass
+    implements Insertable<SimulationScenario> {
+  final String id;
+  final String name;
+  final String currency;
+  const SimulationScenario({
+    required this.id,
+    required this.name,
+    required this.currency,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['currency'] = Variable<String>(currency);
+    return map;
+  }
+
+  SimulationScenariosCompanion toCompanion(bool nullToAbsent) {
+    return SimulationScenariosCompanion(
+      id: Value(id),
+      name: Value(name),
+      currency: Value(currency),
+    );
+  }
+
+  factory SimulationScenario.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SimulationScenario(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      currency: serializer.fromJson<String>(json['currency']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'currency': serializer.toJson<String>(currency),
+    };
+  }
+
+  SimulationScenario copyWith({String? id, String? name, String? currency}) =>
+      SimulationScenario(
+        id: id ?? this.id,
+        name: name ?? this.name,
+        currency: currency ?? this.currency,
+      );
+  SimulationScenario copyWithCompanion(SimulationScenariosCompanion data) {
+    return SimulationScenario(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      currency: data.currency.present ? data.currency.value : this.currency,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SimulationScenario(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('currency: $currency')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, currency);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SimulationScenario &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.currency == this.currency);
+}
+
+class SimulationScenariosCompanion extends UpdateCompanion<SimulationScenario> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> currency;
+  final Value<int> rowid;
+  const SimulationScenariosCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.currency = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SimulationScenariosCompanion.insert({
+    required String id,
+    required String name,
+    required String currency,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       currency = Value(currency);
+  static Insertable<SimulationScenario> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? currency,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (currency != null) 'currency': currency,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SimulationScenariosCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? currency,
+    Value<int>? rowid,
+  }) {
+    return SimulationScenariosCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      currency: currency ?? this.currency,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (currency.present) {
+      map['currency'] = Variable<String>(currency.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SimulationScenariosCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('currency: $currency, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $SimulationEventsTable extends SimulationEvents
+    with TableInfo<$SimulationEventsTable, SimulationEvent> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SimulationEventsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _scenarioIdMeta = const VerificationMeta(
+    'scenarioId',
+  );
+  @override
+  late final GeneratedColumn<String> scenarioId = GeneratedColumn<String>(
+    'scenario_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES simulation_scenarios (id)',
+    ),
+  );
+  static const VerificationMeta _eventDateMeta = const VerificationMeta(
+    'eventDate',
+  );
+  @override
+  late final GeneratedColumn<String> eventDate = GeneratedColumn<String>(
+    'event_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _amountMinorMeta = const VerificationMeta(
+    'amountMinor',
+  );
+  @override
+  late final GeneratedColumn<int> amountMinor = GeneratedColumn<int>(
+    'amount_minor',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    scenarioId,
+    eventDate,
+    amountMinor,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'simulation_events';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<SimulationEvent> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('scenario_id')) {
+      context.handle(
+        _scenarioIdMeta,
+        scenarioId.isAcceptableOrUnknown(data['scenario_id']!, _scenarioIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_scenarioIdMeta);
+    }
+    if (data.containsKey('event_date')) {
+      context.handle(
+        _eventDateMeta,
+        eventDate.isAcceptableOrUnknown(data['event_date']!, _eventDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_eventDateMeta);
+    }
+    if (data.containsKey('amount_minor')) {
+      context.handle(
+        _amountMinorMeta,
+        amountMinor.isAcceptableOrUnknown(
+          data['amount_minor']!,
+          _amountMinorMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_amountMinorMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SimulationEvent map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SimulationEvent(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      scenarioId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}scenario_id'],
+      )!,
+      eventDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}event_date'],
+      )!,
+      amountMinor: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}amount_minor'],
+      )!,
+    );
+  }
+
+  @override
+  $SimulationEventsTable createAlias(String alias) {
+    return $SimulationEventsTable(attachedDatabase, alias);
+  }
+}
+
+class SimulationEvent extends DataClass implements Insertable<SimulationEvent> {
+  final String id;
+  final String scenarioId;
+  final String eventDate;
+  final int amountMinor;
+  const SimulationEvent({
+    required this.id,
+    required this.scenarioId,
+    required this.eventDate,
+    required this.amountMinor,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['scenario_id'] = Variable<String>(scenarioId);
+    map['event_date'] = Variable<String>(eventDate);
+    map['amount_minor'] = Variable<int>(amountMinor);
+    return map;
+  }
+
+  SimulationEventsCompanion toCompanion(bool nullToAbsent) {
+    return SimulationEventsCompanion(
+      id: Value(id),
+      scenarioId: Value(scenarioId),
+      eventDate: Value(eventDate),
+      amountMinor: Value(amountMinor),
+    );
+  }
+
+  factory SimulationEvent.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SimulationEvent(
+      id: serializer.fromJson<String>(json['id']),
+      scenarioId: serializer.fromJson<String>(json['scenarioId']),
+      eventDate: serializer.fromJson<String>(json['eventDate']),
+      amountMinor: serializer.fromJson<int>(json['amountMinor']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'scenarioId': serializer.toJson<String>(scenarioId),
+      'eventDate': serializer.toJson<String>(eventDate),
+      'amountMinor': serializer.toJson<int>(amountMinor),
+    };
+  }
+
+  SimulationEvent copyWith({
+    String? id,
+    String? scenarioId,
+    String? eventDate,
+    int? amountMinor,
+  }) => SimulationEvent(
+    id: id ?? this.id,
+    scenarioId: scenarioId ?? this.scenarioId,
+    eventDate: eventDate ?? this.eventDate,
+    amountMinor: amountMinor ?? this.amountMinor,
+  );
+  SimulationEvent copyWithCompanion(SimulationEventsCompanion data) {
+    return SimulationEvent(
+      id: data.id.present ? data.id.value : this.id,
+      scenarioId: data.scenarioId.present
+          ? data.scenarioId.value
+          : this.scenarioId,
+      eventDate: data.eventDate.present ? data.eventDate.value : this.eventDate,
+      amountMinor: data.amountMinor.present
+          ? data.amountMinor.value
+          : this.amountMinor,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SimulationEvent(')
+          ..write('id: $id, ')
+          ..write('scenarioId: $scenarioId, ')
+          ..write('eventDate: $eventDate, ')
+          ..write('amountMinor: $amountMinor')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, scenarioId, eventDate, amountMinor);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SimulationEvent &&
+          other.id == this.id &&
+          other.scenarioId == this.scenarioId &&
+          other.eventDate == this.eventDate &&
+          other.amountMinor == this.amountMinor);
+}
+
+class SimulationEventsCompanion extends UpdateCompanion<SimulationEvent> {
+  final Value<String> id;
+  final Value<String> scenarioId;
+  final Value<String> eventDate;
+  final Value<int> amountMinor;
+  final Value<int> rowid;
+  const SimulationEventsCompanion({
+    this.id = const Value.absent(),
+    this.scenarioId = const Value.absent(),
+    this.eventDate = const Value.absent(),
+    this.amountMinor = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SimulationEventsCompanion.insert({
+    required String id,
+    required String scenarioId,
+    required String eventDate,
+    required int amountMinor,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       scenarioId = Value(scenarioId),
+       eventDate = Value(eventDate),
+       amountMinor = Value(amountMinor);
+  static Insertable<SimulationEvent> custom({
+    Expression<String>? id,
+    Expression<String>? scenarioId,
+    Expression<String>? eventDate,
+    Expression<int>? amountMinor,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (scenarioId != null) 'scenario_id': scenarioId,
+      if (eventDate != null) 'event_date': eventDate,
+      if (amountMinor != null) 'amount_minor': amountMinor,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SimulationEventsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? scenarioId,
+    Value<String>? eventDate,
+    Value<int>? amountMinor,
+    Value<int>? rowid,
+  }) {
+    return SimulationEventsCompanion(
+      id: id ?? this.id,
+      scenarioId: scenarioId ?? this.scenarioId,
+      eventDate: eventDate ?? this.eventDate,
+      amountMinor: amountMinor ?? this.amountMinor,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (scenarioId.present) {
+      map['scenario_id'] = Variable<String>(scenarioId.value);
+    }
+    if (eventDate.present) {
+      map['event_date'] = Variable<String>(eventDate.value);
+    }
+    if (amountMinor.present) {
+      map['amount_minor'] = Variable<int>(amountMinor.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SimulationEventsCompanion(')
+          ..write('id: $id, ')
+          ..write('scenarioId: $scenarioId, ')
+          ..write('eventDate: $eventDate, ')
+          ..write('amountMinor: $amountMinor, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -6170,6 +7066,12 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $BudgetOptionsTable budgetOptions = $BudgetOptionsTable(this);
+  late final $ManualRatesTable manualRates = $ManualRatesTable(this);
+  late final $SimulationScenariosTable simulationScenarios =
+      $SimulationScenariosTable(this);
+  late final $SimulationEventsTable simulationEvents = $SimulationEventsTable(
+    this,
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -6191,6 +7093,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     userSettings,
     budgetCategories,
     budgetOptions,
+    manualRates,
+    simulationScenarios,
+    simulationEvents,
   ];
 }
 
@@ -13486,6 +14391,793 @@ typedef $$BudgetOptionsTableProcessedTableManager =
       BudgetOption,
       PrefetchHooks Function({bool budgetId})
     >;
+typedef $$ManualRatesTableCreateCompanionBuilder =
+    ManualRatesCompanion Function({
+      required String source,
+      required String target,
+      required String rate,
+      required String recordedAt,
+      Value<int> rowid,
+    });
+typedef $$ManualRatesTableUpdateCompanionBuilder =
+    ManualRatesCompanion Function({
+      Value<String> source,
+      Value<String> target,
+      Value<String> rate,
+      Value<String> recordedAt,
+      Value<int> rowid,
+    });
+
+class $$ManualRatesTableFilterComposer
+    extends Composer<_$AppDatabase, $ManualRatesTable> {
+  $$ManualRatesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get target => $composableBuilder(
+    column: $table.target,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get rate => $composableBuilder(
+    column: $table.rate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ManualRatesTableOrderingComposer
+    extends Composer<_$AppDatabase, $ManualRatesTable> {
+  $$ManualRatesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get target => $composableBuilder(
+    column: $table.target,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rate => $composableBuilder(
+    column: $table.rate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ManualRatesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $ManualRatesTable> {
+  $$ManualRatesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<String> get target =>
+      $composableBuilder(column: $table.target, builder: (column) => column);
+
+  GeneratedColumn<String> get rate =>
+      $composableBuilder(column: $table.rate, builder: (column) => column);
+
+  GeneratedColumn<String> get recordedAt => $composableBuilder(
+    column: $table.recordedAt,
+    builder: (column) => column,
+  );
+}
+
+class $$ManualRatesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ManualRatesTable,
+          ManualRate,
+          $$ManualRatesTableFilterComposer,
+          $$ManualRatesTableOrderingComposer,
+          $$ManualRatesTableAnnotationComposer,
+          $$ManualRatesTableCreateCompanionBuilder,
+          $$ManualRatesTableUpdateCompanionBuilder,
+          (
+            ManualRate,
+            BaseReferences<_$AppDatabase, $ManualRatesTable, ManualRate>,
+          ),
+          ManualRate,
+          PrefetchHooks Function()
+        > {
+  $$ManualRatesTableTableManager(_$AppDatabase db, $ManualRatesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ManualRatesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ManualRatesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ManualRatesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> source = const Value.absent(),
+                Value<String> target = const Value.absent(),
+                Value<String> rate = const Value.absent(),
+                Value<String> recordedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ManualRatesCompanion(
+                source: source,
+                target: target,
+                rate: rate,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String source,
+                required String target,
+                required String rate,
+                required String recordedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => ManualRatesCompanion.insert(
+                source: source,
+                target: target,
+                rate: rate,
+                recordedAt: recordedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ManualRatesTable, ManualRate>(table),
+                  BaseReferences<_$AppDatabase, $ManualRatesTable, ManualRate>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ManualRatesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ManualRatesTable,
+      ManualRate,
+      $$ManualRatesTableFilterComposer,
+      $$ManualRatesTableOrderingComposer,
+      $$ManualRatesTableAnnotationComposer,
+      $$ManualRatesTableCreateCompanionBuilder,
+      $$ManualRatesTableUpdateCompanionBuilder,
+      (
+        ManualRate,
+        BaseReferences<_$AppDatabase, $ManualRatesTable, ManualRate>,
+      ),
+      ManualRate,
+      PrefetchHooks Function()
+    >;
+typedef $$SimulationScenariosTableCreateCompanionBuilder =
+    SimulationScenariosCompanion Function({
+      required String id,
+      required String name,
+      required String currency,
+      Value<int> rowid,
+    });
+typedef $$SimulationScenariosTableUpdateCompanionBuilder =
+    SimulationScenariosCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> currency,
+      Value<int> rowid,
+    });
+
+final class $$SimulationScenariosTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $SimulationScenariosTable,
+          SimulationScenario
+        > {
+  $$SimulationScenariosTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static MultiTypedResultKey<$SimulationEventsTable, List<SimulationEvent>>
+  _simulationEventsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.simulationEvents,
+    aliasName: 'simulation_scenarios__id__simulation_events__scenario_id',
+  );
+
+  $$SimulationEventsTableProcessedTableManager get simulationEventsRefs {
+    final manager = $$SimulationEventsTableTableManager(
+      $_db,
+      $_db.simulationEvents,
+    ).filter((f) => f.scenarioId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _simulationEventsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+}
+
+class $$SimulationScenariosTableFilterComposer
+    extends Composer<_$AppDatabase, $SimulationScenariosTable> {
+  $$SimulationScenariosTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  Expression<bool> simulationEventsRefs(
+    Expression<bool> Function($$SimulationEventsTableFilterComposer f) f,
+  ) {
+    final $$SimulationEventsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.simulationEvents,
+      getReferencedColumn: (t) => t.scenarioId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SimulationEventsTableFilterComposer(
+            $db: $db,
+            $table: $db.simulationEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SimulationScenariosTableOrderingComposer
+    extends Composer<_$AppDatabase, $SimulationScenariosTable> {
+  $$SimulationScenariosTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get currency => $composableBuilder(
+    column: $table.currency,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$SimulationScenariosTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SimulationScenariosTable> {
+  $$SimulationScenariosTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get currency =>
+      $composableBuilder(column: $table.currency, builder: (column) => column);
+
+  Expression<T> simulationEventsRefs<T extends Object>(
+    Expression<T> Function($$SimulationEventsTableAnnotationComposer a) f,
+  ) {
+    final $$SimulationEventsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.simulationEvents,
+      getReferencedColumn: (t) => t.scenarioId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SimulationEventsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.simulationEvents,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$SimulationScenariosTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SimulationScenariosTable,
+          SimulationScenario,
+          $$SimulationScenariosTableFilterComposer,
+          $$SimulationScenariosTableOrderingComposer,
+          $$SimulationScenariosTableAnnotationComposer,
+          $$SimulationScenariosTableCreateCompanionBuilder,
+          $$SimulationScenariosTableUpdateCompanionBuilder,
+          (SimulationScenario, $$SimulationScenariosTableReferences),
+          SimulationScenario,
+          PrefetchHooks Function({bool simulationEventsRefs})
+        > {
+  $$SimulationScenariosTableTableManager(
+    _$AppDatabase db,
+    $SimulationScenariosTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SimulationScenariosTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SimulationScenariosTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$SimulationScenariosTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> currency = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SimulationScenariosCompanion(
+                id: id,
+                name: name,
+                currency: currency,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String currency,
+                Value<int> rowid = const Value.absent(),
+              }) => SimulationScenariosCompanion.insert(
+                id: id,
+                name: name,
+                currency: currency,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SimulationScenariosTable, SimulationScenario>(
+                    table,
+                  ),
+                  $$SimulationScenariosTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({simulationEventsRefs = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [
+                if (simulationEventsRefs) db.simulationEvents,
+              ],
+              addJoins: null,
+              getPrefetchedDataCallback: (items) async {
+                return [
+                  if (simulationEventsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      SimulationScenario,
+                      $SimulationScenariosTable,
+                      SimulationEvent,
+                      $SimulationEventsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$SimulationScenariosTableReferences
+                          ._simulationEventsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$SimulationScenariosTableReferences(
+                            db,
+                            table,
+                            p0,
+                          ).simulationEventsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'scenario_id',
+                      typedResults: items,
+                    ),
+                ];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SimulationScenariosTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SimulationScenariosTable,
+      SimulationScenario,
+      $$SimulationScenariosTableFilterComposer,
+      $$SimulationScenariosTableOrderingComposer,
+      $$SimulationScenariosTableAnnotationComposer,
+      $$SimulationScenariosTableCreateCompanionBuilder,
+      $$SimulationScenariosTableUpdateCompanionBuilder,
+      (SimulationScenario, $$SimulationScenariosTableReferences),
+      SimulationScenario,
+      PrefetchHooks Function({bool simulationEventsRefs})
+    >;
+typedef $$SimulationEventsTableCreateCompanionBuilder =
+    SimulationEventsCompanion Function({
+      required String id,
+      required String scenarioId,
+      required String eventDate,
+      required int amountMinor,
+      Value<int> rowid,
+    });
+typedef $$SimulationEventsTableUpdateCompanionBuilder =
+    SimulationEventsCompanion Function({
+      Value<String> id,
+      Value<String> scenarioId,
+      Value<String> eventDate,
+      Value<int> amountMinor,
+      Value<int> rowid,
+    });
+
+final class $$SimulationEventsTableReferences
+    extends
+        BaseReferences<_$AppDatabase, $SimulationEventsTable, SimulationEvent> {
+  $$SimulationEventsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $SimulationScenariosTable _scenarioIdTable(_$AppDatabase db) => db
+      .simulationScenarios
+      .createAlias('simulation_events__scenario_id__simulation_scenarios__id');
+
+  $$SimulationScenariosTableProcessedTableManager get scenarioId {
+    final $_column = $_itemColumn<String>('scenario_id')!;
+
+    final manager = $$SimulationScenariosTableTableManager(
+      $_db,
+      $_db.simulationScenarios,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_scenarioIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$SimulationEventsTableFilterComposer
+    extends Composer<_$AppDatabase, $SimulationEventsTable> {
+  $$SimulationEventsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get eventDate => $composableBuilder(
+    column: $table.eventDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$SimulationScenariosTableFilterComposer get scenarioId {
+    final $$SimulationScenariosTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.scenarioId,
+      referencedTable: $db.simulationScenarios,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$SimulationScenariosTableFilterComposer(
+            $db: $db,
+            $table: $db.simulationScenarios,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SimulationEventsTableOrderingComposer
+    extends Composer<_$AppDatabase, $SimulationEventsTable> {
+  $$SimulationEventsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get eventDate => $composableBuilder(
+    column: $table.eventDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$SimulationScenariosTableOrderingComposer get scenarioId {
+    final $$SimulationScenariosTableOrderingComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.scenarioId,
+          referencedTable: $db.simulationScenarios,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SimulationScenariosTableOrderingComposer(
+                $db: $db,
+                $table: $db.simulationScenarios,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$SimulationEventsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $SimulationEventsTable> {
+  $$SimulationEventsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get eventDate =>
+      $composableBuilder(column: $table.eventDate, builder: (column) => column);
+
+  GeneratedColumn<int> get amountMinor => $composableBuilder(
+    column: $table.amountMinor,
+    builder: (column) => column,
+  );
+
+  $$SimulationScenariosTableAnnotationComposer get scenarioId {
+    final $$SimulationScenariosTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.scenarioId,
+          referencedTable: $db.simulationScenarios,
+          getReferencedColumn: (t) => t.id,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$SimulationScenariosTableAnnotationComposer(
+                $db: $db,
+                $table: $db.simulationScenarios,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return composer;
+  }
+}
+
+class $$SimulationEventsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SimulationEventsTable,
+          SimulationEvent,
+          $$SimulationEventsTableFilterComposer,
+          $$SimulationEventsTableOrderingComposer,
+          $$SimulationEventsTableAnnotationComposer,
+          $$SimulationEventsTableCreateCompanionBuilder,
+          $$SimulationEventsTableUpdateCompanionBuilder,
+          (SimulationEvent, $$SimulationEventsTableReferences),
+          SimulationEvent,
+          PrefetchHooks Function({bool scenarioId})
+        > {
+  $$SimulationEventsTableTableManager(
+    _$AppDatabase db,
+    $SimulationEventsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$SimulationEventsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$SimulationEventsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$SimulationEventsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> scenarioId = const Value.absent(),
+                Value<String> eventDate = const Value.absent(),
+                Value<int> amountMinor = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SimulationEventsCompanion(
+                id: id,
+                scenarioId: scenarioId,
+                eventDate: eventDate,
+                amountMinor: amountMinor,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String scenarioId,
+                required String eventDate,
+                required int amountMinor,
+                Value<int> rowid = const Value.absent(),
+              }) => SimulationEventsCompanion.insert(
+                id: id,
+                scenarioId: scenarioId,
+                eventDate: eventDate,
+                amountMinor: amountMinor,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SimulationEventsTable, SimulationEvent>(table),
+                  $$SimulationEventsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({scenarioId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (scenarioId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.scenarioId,
+                        referencedTable: $$SimulationEventsTableReferences
+                            ._scenarioIdTable(db),
+                        referencedColumn: $$SimulationEventsTableReferences
+                            ._scenarioIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SimulationEventsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SimulationEventsTable,
+      SimulationEvent,
+      $$SimulationEventsTableFilterComposer,
+      $$SimulationEventsTableOrderingComposer,
+      $$SimulationEventsTableAnnotationComposer,
+      $$SimulationEventsTableCreateCompanionBuilder,
+      $$SimulationEventsTableUpdateCompanionBuilder,
+      (SimulationEvent, $$SimulationEventsTableReferences),
+      SimulationEvent,
+      PrefetchHooks Function({bool scenarioId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -13522,4 +15214,10 @@ class $AppDatabaseManager {
       $$BudgetCategoriesTableTableManager(_db, _db.budgetCategories);
   $$BudgetOptionsTableTableManager get budgetOptions =>
       $$BudgetOptionsTableTableManager(_db, _db.budgetOptions);
+  $$ManualRatesTableTableManager get manualRates =>
+      $$ManualRatesTableTableManager(_db, _db.manualRates);
+  $$SimulationScenariosTableTableManager get simulationScenarios =>
+      $$SimulationScenariosTableTableManager(_db, _db.simulationScenarios);
+  $$SimulationEventsTableTableManager get simulationEvents =>
+      $$SimulationEventsTableTableManager(_db, _db.simulationEvents);
 }

@@ -167,6 +167,32 @@ class BudgetOptions extends Table {
   Set<Column> get primaryKey => {budgetId};
 }
 
+class ManualRates extends Table {
+  TextColumn get source => text()();
+  TextColumn get target => text()();
+  TextColumn get rate => text()();
+  TextColumn get recordedAt => text()();
+  @override
+  Set<Column> get primaryKey => {source, target};
+}
+
+class SimulationScenarios extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get currency => text()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class SimulationEvents extends Table {
+  TextColumn get id => text()();
+  TextColumn get scenarioId => text().references(SimulationScenarios, #id)();
+  TextColumn get eventDate => text()();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Currencies,
@@ -185,6 +211,9 @@ class BudgetOptions extends Table {
     UserSettings,
     BudgetCategories,
     BudgetOptions,
+    ManualRates,
+    SimulationScenarios,
+    SimulationEvents,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -212,7 +241,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -264,6 +293,11 @@ class AppDatabase extends _$AppDatabase {
       if (from < 6) {
         await m.createTable(budgetCategories);
         await m.createTable(budgetOptions);
+      }
+      if (from < 7) {
+        await m.createTable(manualRates);
+        await m.createTable(simulationScenarios);
+        await m.createTable(simulationEvents);
       }
     },
     beforeOpen: (_) async => customStatement('PRAGMA foreign_keys = ON'),

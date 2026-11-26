@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:drift/drift.dart' show InsertMode;
 
-import '../../../../infrastructure/database/app_database.dart';
+import '../../data/offline_tools.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../accounts/presentation/providers/account_providers.dart';
@@ -29,20 +28,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   String currency = 'HUF';
   String change = '0';
   String scenarioName = '';
-  final events = <int>[];
+  final events = <DatedChange>[];
+  DateTime eventDate = DateTime.now();
+  late final tools = OfflineTools(repo.db);
   Future<void> saveScenario() async {
     if (scenarioName.trim().isEmpty) {
       return;
     }
-    await repo.db
-        .into(repo.db.userSettings)
-        .insert(
-          UserSettingsCompanion.insert(
-            key: 'scenario:$currency:${scenarioName.trim()}',
-            value: events.join(','),
-          ),
-          mode: InsertMode.insertOrReplace,
-        );
+    await tools.saveScenario(scenarioName, currency, events);
     if (mounted) {
       ScaffoldMessenger.of(context)
           .showSnackBar(const SnackBar(content: Text('Forgatókönyv mentve.')));
@@ -50,17 +43,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   }
 
   Future<void> restoreScenario() async {
-    final rows = await repo.db.select(repo.db.userSettings).get();
-    final key = 'scenario:$currency:${scenarioName.trim()}';
-    final matches = rows.where((r) => r.key == key);
-    if (!mounted || matches.isEmpty) {
+    final restored = await tools.restoreScenario(scenarioName, currency);
+    if (!mounted || restored == null) {
       return;
     }
     setState(() {
       events.clear();
-      if (matches.first.value.isNotEmpty) {
-        events.addAll(matches.first.value.split(',').map(int.parse));
-      }
+      events.addAll(restored);
     });
   }
 
@@ -167,6 +156,27 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (values.isEmpty) const Text('Még nincs pénzügyi adat.'),
+                FutureBuilder<String>(
+                  future: combined(values),
+                  builder: (context, snap) => Text(
+                    snap.hasError
+                        ? 'Átváltási hiba'
+                        : snap.data ?? 'Összesítés…',
+                  ),
+                ),
+                if (widget.dashboard)
+                  FutureBuilder<List<String>>(
+                    future: tools.alerts(DateTime.now()),
+                    builder: (context, snap) => Column(
+                      children: [
+                        for (final message in snap.data ?? <String>[])
+                          ListTile(
+                            title: Text(message),
+                            leading: const Icon(Icons.warning),
+                          ),
+                      ],
+                    ),
+                  ),
                 for (final e in values.entries) summary(e.key, e.value),
                 if (!widget.dashboard) ...[
                   const Divider(),
@@ -196,11 +206,33 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     onChanged: (v) => setState(() => change = v),
                   ),
                   TextButton(
+                    onPressed: () async {
+                      final now = DateTime.now();
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: eventDate,
+                        firstDate: DateTime(now.year, now.month, now.day),
+                        lastDate: DateTime(now.year + 5),
+                      );
+                      if (mounted && picked != null) {
+                        setState(() {
+                          eventDate = picked;
+                        });
+                      }
+                    },
+                    child: Text('Dátum: ${PlanningRepository.day(eventDate)}'),
+                  ),
+                  TextButton(
                     onPressed: () {
                       try {
                         final amount = Money.parse(change, currency);
                         setState(() {
-                          events.add(amount);
+                          events.add(
+                            DatedChange(
+                              PlanningRepository.day(eventDate),
+                              amount,
+                            ),
+                          );
                         });
                       } catch (_) {
                         ScaffoldMessenger.of(context).showSnackBar(
@@ -213,7 +245,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   for (var i = 0; i < events.length; i++)
                     ListTile(
                       title: Text(
-                        '${Money.format(events[i], currency)} $currency',
+                        '${events[i].date}: ${Money.format(events[i].amount, currency)} $currency',
                       ),
                       trailing: IconButton(
                         icon: const Icon(Icons.delete),
@@ -238,6 +270,15 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         onPressed: restoreScenario,
                         child: const Text('Betöltés'),
                       ),
+                      TextButton(
+                        onPressed: () async {
+                          await tools.deleteScenario(scenarioName, currency);
+                          if (mounted) {
+                            setState(events.clear);
+                          }
+                        },
+                        child: const Text('Törlés'),
+                      ),
                     ],
                   ),
                   Text(simulation(values)),
@@ -251,9 +292,24 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     );
   }
 
+  Future<String> combined(Map<String, CurrencySummary> values) async {
+    final settings = await repo.db.select(repo.db.userSettings).get();
+    final target =
+        settings.where((r) => r.key == 'currency').firstOrNull?.value ?? 'HUF';
+    var total = 0;
+    for (final e in values.entries) {
+      final amount = await tools.converted(e.value.balance, e.key, target);
+      if (amount == null) {
+        return 'Egységes összesítés: hiányzó ${e.key}/$target árfolyam.';
+      }
+      total += amount;
+    }
+    return 'Átváltott nettó egyenleg (manuális árfolyam): ${Money.format(total, target)} $target';
+  }
+
   String simulation(Map<String, CurrencySummary> values) {
     try {
-      return 'Szimulált egyenleg: ${Money.format((values[currency] ?? CurrencySummary()).simulate(events.isEmpty ? Money.parse(change, currency) : events.fold<int>(0, (a, b) => a + b)), currency)} $currency';
+      return 'Szimulált egyenleg: ${Money.format((values[currency] ?? CurrencySummary()).simulate(events.where((e) => e.date.compareTo(PlanningRepository.day(DateTime.now().add(Duration(days: days)))) <= 0 && e.date.compareTo(PlanningRepository.day(DateTime.now())) >= 0).fold<int>(0, (a, b) => a + b.amount)), currency)} $currency';
     } catch (_) {
       return 'Adj meg érvényes összeget.';
     }
@@ -282,7 +338,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             if (s.reserved > s.balance)
               const Text('Figyelem: a megtakarítási fedezet hiányos.'),
             if (s.expense > s.income)
-              const Text('A havi kiadás meghaladja a bevételt.'),
+              const Text(
+                'A havi kiadás meghaladja a bevételt. Vizsgáld át a legnagyobb kiadási kategóriákat.',
+              ),
+            if (s.expectedExpense > s.balance - s.reserved + s.expectedIncome)
+              const Text(
+                'A várható kötelezettségek meghaladják a szabad fedezetet.',
+              ),
             if (!widget.dashboard) ...[
               const Divider(),
               Text('Előző teljes hónap bevétele: ${f(s.previousIncome)}'),
