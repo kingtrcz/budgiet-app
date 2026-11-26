@@ -12,6 +12,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(databaseProvider);
+    final signOut = ref.watch(sessionSignOutProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Beállítások')),
       body: StreamBuilder<List<UserSetting>>(
@@ -35,6 +36,23 @@ class SettingsScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (signOut != null)
+                ListTile(
+                  title: const Text('Kijelentkezés'),
+                  onTap: () async {
+                    try {
+                      await signOut();
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('A kijelentkezés sikertelen.'),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
               const Text('Alapértelmezett pénznem'),
               Wrap(
                 spacing: 8,
@@ -56,7 +74,7 @@ class SettingsScreen extends ConsumerWidget {
               RateEditor(db: db),
               const ListTile(
                 title: Text('Adattárolás'),
-                subtitle: Text('Helyi adatbázis • fejlesztői mód'),
+                subtitle: Text('Helyi adatbázis'),
               ),
               const Text(
                 'A pénznem beállítása nem váltja át a meglévő összegeket.',

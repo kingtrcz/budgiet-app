@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "525943326391",
+    "project_id": "budgiet-app",
+    "storage_bucket": "budgiet-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:525943326391:android:86f31a5604597cf0fe2f32",
+        "android_client_info": {
+          "package_name": "com.budgiet.budgiet"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCD26ecQUH5k2uFYuAgzC53aS3PLUL3NL0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

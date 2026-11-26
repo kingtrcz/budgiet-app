@@ -4,8 +4,14 @@ import '../../../../infrastructure/database/app_database.dart';
 import '../../data/account_repository.dart';
 import '../../domain/account.dart';
 
+final sessionUidProvider = Provider<String?>((ref) => null);
+final sessionSignOutProvider = Provider<Future<void> Function()?>(
+  (ref) => null,
+);
+
 final databaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
+  final uid = ref.watch(sessionUidProvider);
+  final db = uid == null ? AppDatabase() : AppDatabase.forUser(uid);
   ref.onDispose(() {
     db.close();
   });

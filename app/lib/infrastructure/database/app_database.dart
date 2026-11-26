@@ -218,6 +218,8 @@ class SimulationEvents extends Table {
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase() : super(driftDatabase(name: 'budgiet_dev_only'));
+  AppDatabase.forUser(String uid)
+    : super(driftDatabase(name: 'budgiet_user_${Uri.encodeComponent(uid)}'));
   AppDatabase.forTesting(super.executor);
   Future<void> seedCategories() async {
     for (final entry in const {
