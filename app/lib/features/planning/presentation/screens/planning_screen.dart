@@ -135,6 +135,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           'Keret',
           'Kezdőnap',
           'Zárónap',
+          'További kategóriaazonosítók (vesszővel)',
+          'Figyelmeztetési küszöb (%)',
+          'Automatikus megújítás (igen/nem)',
         ],
         [
           '',
@@ -143,6 +146,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           '',
           today,
           PlanningRepository.day(DateTime.now().add(const Duration(days: 30))),
+          '',
+          '80',
+          'nem',
         ],
       );
       if (v == null) {
@@ -155,6 +161,13 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
         Money.parse(v[3], v[2]),
         DateTime.parse(v[4]),
         DateTime.parse(v[5]),
+        additionalCategories: v[6]
+            .split(',')
+            .map((s) => s.trim())
+            .where((s) => s.isNotEmpty)
+            .toList(),
+        threshold: int.parse(v[7]),
+        autoRenew: v[8].toLowerCase() == 'igen',
       );
     } else {
       final v = await form(
@@ -176,6 +189,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
 
   Future<List<Widget>> load() async {
     await repo.generate(DateTime.now());
+    await repo.renewDueBudgets(DateTime.now());
     final rules = await db.select(db.recurringRules).get();
     final occurrences = await db.select(db.recurringOccurrences).get();
     final accounts = await db.select(db.accounts).get();
@@ -271,6 +285,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
     ]);
     for (final b in budgets) {
       final spent = await repo.spent(b);
+      final threshold = (await repo.options(b))?.threshold ?? 80;
       widgets.add(
         ListTile(
           title: Text(b.name),
@@ -282,8 +297,8 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           subtitle: Text(
             '${b.startDate} – ${b.endDate}\n${Money.format(spent, b.currencyCode)} / ${Money.format(b.amountMinor, b.currencyCode)} ${b.currencyCode}${spent > b.amountMinor
                 ? ' • Túllépés'
-                : spent * 100 >= b.amountMinor * 80
-                ? ' • 80% felett'
+                : spent * 100 >= b.amountMinor * threshold
+                ? ' • $threshold% felett'
                 : ''}',
           ),
           onTap: () => run(() async {

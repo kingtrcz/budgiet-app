@@ -115,7 +115,7 @@ class PlanningRepository {
           ?.value ==
       'true';
 
-  Future<void> renewBudget(Budget b) async {
+  Future<void> renewBudget(Budget b, {bool automatic = false}) async {
     final start = DateTime.parse(b.startDate);
     final end = DateTime.parse(b.endDate);
     final next = DateTime(end.year, end.month, end.day + 1);
@@ -135,7 +135,13 @@ class PlanningRepository {
                     r.startDate.equals(day(next)),
               ))
               .get();
-      if (existing.isNotEmpty) throw StateError('Ez az időszak már létezik.');
+      if (existing.isNotEmpty) {
+        if (automatic) {
+          return;
+        }
+        throw StateError('Ez az időszak már létezik.');
+      }
+      final opt = await options(b);
       await addBudget(
         b.name,
         b.categoryId,
@@ -143,6 +149,9 @@ class PlanningRepository {
         b.amountMinor,
         next,
         nextEnd,
+        additionalCategories: await budgetCategoryIds(b),
+        threshold: opt?.threshold ?? 80,
+        autoRenew: opt?.autoRenew ?? false,
       );
     });
   }
@@ -208,7 +217,9 @@ class PlanningRepository {
           break;
         }
         final key = '${r.id}:${day(due)}';
-        if (existing.contains(key)) continue;
+        if (existing.contains(key)) {
+          continue;
+        }
         await db
             .into(db.recurringOccurrences)
             .insert(
@@ -280,8 +291,11 @@ class PlanningRepository {
     String currency,
     int amount,
     DateTime start,
-    DateTime end,
-  ) async {
+    DateTime end, {
+    List<String> additionalCategories = const [],
+    int threshold = 80,
+    bool autoRenew = false,
+  }) async {
     positive(amount);
     if (name.trim().isEmpty ||
         end.isBefore(start) ||
@@ -294,31 +308,89 @@ class PlanningRepository {
     if (c.type != 'expense') {
       throw ArgumentError('Kiadási kategória szükséges.');
     }
-    await db
-        .into(db.budgets)
-        .insert(
-          BudgetsCompanion.insert(
-            id: id(),
-            name: name.trim(),
-            categoryId: category,
-            currencyCode: currency,
-            amountMinor: amount,
-            startDate: day(start),
-            endDate: day(end),
-          ),
-        );
+    if (threshold < 1 || threshold > 100) {
+      throw ArgumentError('A küszöb 1–100% lehet.');
+    }
+    final ids = {category, ...additionalCategories};
+    for (final key in ids) {
+      final row = await (db.select(
+        db.categories,
+      )..where((c) => c.id.equals(key))).getSingle();
+      if (row.type != 'expense') {
+        throw ArgumentError('Kiadási kategória szükséges.');
+      }
+    }
+    final budgetId = id();
+    await db.transaction(() async {
+      await db
+          .into(db.budgets)
+          .insert(
+            BudgetsCompanion.insert(
+              id: budgetId,
+              name: name.trim(),
+              categoryId: category,
+              currencyCode: currency,
+              amountMinor: amount,
+              startDate: day(start),
+              endDate: day(end),
+            ),
+          );
+      for (final key in ids) {
+        await db
+            .into(db.budgetCategories)
+            .insert(
+              BudgetCategoriesCompanion.insert(
+                budgetId: budgetId,
+                categoryId: key,
+              ),
+            );
+      }
+      await db
+          .into(db.budgetOptions)
+          .insert(
+            BudgetOptionsCompanion.insert(
+              budgetId: budgetId,
+              threshold: threshold,
+              autoRenew: autoRenew,
+            ),
+          );
+    });
+  }
+
+  Future<List<String>> budgetCategoryIds(Budget b) async {
+    final rows = await (db.select(
+      db.budgetCategories,
+    )..where((r) => r.budgetId.equals(b.id))).get();
+    return {b.categoryId, ...rows.map((r) => r.categoryId)}.toList();
+  }
+
+  Future<BudgetOption?> options(Budget b) => (db.select(
+    db.budgetOptions,
+  )..where((r) => r.budgetId.equals(b.id))).getSingleOrNull();
+
+  Future<void> renewDueBudgets(DateTime now) async {
+    final rows = await db.select(db.budgets).get();
+    for (final b in rows) {
+      if ((await options(b))?.autoRenew != true ||
+          b.endDate.compareTo(day(now)) >= 0) {
+        continue;
+      }
+      await renewBudget(b, automatic: true);
+    }
   }
 
   Future<int> spent(Budget b) async {
+    final ids = await budgetCategoryIds(b);
+    final placeholders = List.filled(ids.length, "?").join(",");
     final row = await db
         .customSelect(
-          'SELECT COALESCE(SUM(CASE WHEN t.type=\'refund\' THEN -tc.amount_minor ELSE tc.amount_minor END),0) AS total FROM transaction_categories tc JOIN transactions t ON t.id=tc.transaction_id JOIN categories c ON c.id=tc.category_id WHERE t.deleted_at IS NULL AND t.type IN (\'expense\',\'refund\') AND t.original_currency_code=? AND t.transaction_date BETWEEN ? AND ? AND (c.id=? OR c.parent_id=?)',
+          'SELECT COALESCE(SUM(CASE WHEN t.type=\'refund\' THEN -tc.amount_minor ELSE tc.amount_minor END),0) AS total FROM transaction_categories tc JOIN transactions t ON t.id=tc.transaction_id JOIN categories c ON c.id=tc.category_id WHERE t.deleted_at IS NULL AND t.type IN (\'expense\',\'refund\') AND t.original_currency_code=? AND t.transaction_date BETWEEN ? AND ? AND (c.id IN ($placeholders) OR c.parent_id IN ($placeholders))',
           variables: [
             Variable.withString(b.currencyCode),
             Variable.withString(b.startDate),
             Variable.withString(b.endDate),
-            Variable.withString(b.categoryId),
-            Variable.withString(b.categoryId),
+            ...ids.map(Variable.withString),
+            ...ids.map(Variable.withString),
           ],
           readsFrom: {db.transactions, db.transactionCategories, db.categories},
         )

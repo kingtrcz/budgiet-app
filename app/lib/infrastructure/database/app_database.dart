@@ -152,6 +152,21 @@ class UserSettings extends Table {
   Set<Column> get primaryKey => {key};
 }
 
+class BudgetCategories extends Table {
+  TextColumn get budgetId => text().references(Budgets, #id)();
+  TextColumn get categoryId => text().references(Categories, #id)();
+  @override
+  Set<Column> get primaryKey => {budgetId, categoryId};
+}
+
+class BudgetOptions extends Table {
+  TextColumn get budgetId => text().references(Budgets, #id)();
+  IntColumn get threshold => integer()();
+  BoolColumn get autoRenew => boolean()();
+  @override
+  Set<Column> get primaryKey => {budgetId};
+}
+
 @DriftDatabase(
   tables: [
     Currencies,
@@ -168,6 +183,8 @@ class UserSettings extends Table {
     SavingsGoals,
     GoalAllocations,
     UserSettings,
+    BudgetCategories,
+    BudgetOptions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -195,7 +212,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -243,6 +260,10 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await m.createTable(userSettings);
+      }
+      if (from < 6) {
+        await m.createTable(budgetCategories);
+        await m.createTable(budgetOptions);
       }
     },
     beforeOpen: (_) async => customStatement('PRAGMA foreign_keys = ON'),

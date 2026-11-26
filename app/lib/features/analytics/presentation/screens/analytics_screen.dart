@@ -25,12 +25,15 @@ class InsightsScreen extends ConsumerStatefulWidget {
 
 class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   int days = 30;
+  int monthOffset = 0;
   String currency = 'HUF';
   String change = '0';
   String scenarioName = '';
   final events = <int>[];
   Future<void> saveScenario() async {
-    if (scenarioName.trim().isEmpty) return;
+    if (scenarioName.trim().isEmpty) {
+      return;
+    }
     await repo.db
         .into(repo.db.userSettings)
         .insert(
@@ -50,7 +53,9 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final rows = await repo.db.select(repo.db.userSettings).get();
     final key = 'scenario:$currency:${scenarioName.trim()}';
     final matches = rows.where((r) => r.key == key);
-    if (!mounted || matches.isEmpty) return;
+    if (!mounted || matches.isEmpty) {
+      return;
+    }
     setState(() {
       events.clear();
       if (matches.first.value.isNotEmpty) {
@@ -72,7 +77,11 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     final now = DateTime.now();
     await PlanningRepository(repo.db)
         .generate(DateTime(now.year, now.month, now.day + days));
-    return repo.load(now, days);
+    final start = DateTime(now.year, now.month + monthOffset);
+    final end = monthOffset == 0
+        ? now
+        : DateTime(start.year, start.month + 1, 0);
+    return repo.load(now, days, periodStart: start, periodEnd: end);
   }
 
   void refresh() {
@@ -105,7 +114,30 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             IconButton(onPressed: refresh, icon: const Icon(Icons.refresh)),
           ],
         ),
-        const Text('Pénznemenkénti összesítés • aktuális hónap'),
+        Text(
+          'Pénznemenkénti összesítés • ${monthOffset == 0 ? 'aktuális hónap' : '${-monthOffset} hónappal korábban'}',
+        ),
+        if (!widget.dashboard)
+          Wrap(
+            children: [
+              TextButton(
+                onPressed: () {
+                  monthOffset--;
+                  refresh();
+                },
+                child: const Text('Előző hónap'),
+              ),
+              TextButton(
+                onPressed: monthOffset == 0
+                    ? null
+                    : () {
+                        monthOffset++;
+                        refresh();
+                      },
+                child: const Text('Következő hónap'),
+              ),
+            ],
+          ),
         if (!widget.dashboard)
           Wrap(
             spacing: 8,
@@ -239,7 +271,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
             Text('Nettó egyenleg: ${f(s.balance)}'),
             Text('Bevétel: ${f(s.income)}'),
             Text('Nettó kiadás: ${f(s.expense)}'),
-            Text('Havi eredmény: ${f(s.income - s.expense)}'),
+            Text('Időszaki eredmény: ${f(s.income - s.expense)}'),
             Text('Lefoglalt összeg: ${f(s.reserved)}'),
             Text('Szabad egyenleg: ${f(s.balance - s.reserved)}'),
             Text('Várható bevétel: ${f(s.expectedIncome)}'),

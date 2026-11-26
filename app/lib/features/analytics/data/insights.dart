@@ -38,14 +38,24 @@ class InsightsRepository {
       )
       .watch()
       .map((_) => 0);
-  Future<Map<String, CurrencySummary>> load(DateTime now, int days) async {
+  Future<Map<String, CurrencySummary>> load(
+    DateTime now,
+    int days, {
+    DateTime? periodStart,
+    DateTime? periodEnd,
+  }) async {
     final planning = PlanningRepository(db);
     final end = DateTime(now.year, now.month, now.day + days);
     final result = <String, CurrencySummary>{};
     CurrencySummary get(String c) => result.putIfAbsent(c, CurrencySummary.new);
-    final start = PlanningRepository.day(DateTime(now.year, now.month));
-    final previous = PlanningRepository.day(DateTime(now.year, now.month - 1));
-    final today = PlanningRepository.day(now);
+    final start = PlanningRepository.day(
+      periodStart ?? DateTime(now.year, now.month),
+    );
+    final anchor = periodStart ?? DateTime(now.year, now.month);
+    final previous = PlanningRepository.day(
+      DateTime(anchor.year, anchor.month - 1),
+    );
+    final today = PlanningRepository.day(periodEnd ?? now);
     final accounts = await LocalAccountRepository(db).list();
     for (final a in accounts) {
       get(a.currency).balance += a.balance;

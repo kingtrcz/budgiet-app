@@ -75,4 +75,32 @@ void main() {
       throwsStateError,
     );
   });
+  test('Budget categories and renewal preserve options', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final repo = PlanningRepository(db);
+    await repo.addBudget(
+      'Mixed',
+      'food',
+      'HUF',
+      10000,
+      DateTime(2026, 1, 1),
+      DateTime(2026, 1, 31),
+      additionalCategories: ['housing'],
+      threshold: 65,
+      autoRenew: true,
+    );
+    final b = (await db.select(db.budgets).get()).single;
+    expect(await repo.budgetCategoryIds(b), containsAll(['food', 'housing']));
+    await repo.renewDueBudgets(DateTime(2026, 2, 1));
+    await repo.renewDueBudgets(DateTime(2026, 2, 1));
+    final rows = await db.select(db.budgets).get();
+    expect(rows.length, 2);
+    final next = rows.singleWhere((r) => r.id != b.id);
+    expect((await repo.options(next))?.threshold, 65);
+    expect(
+      await repo.budgetCategoryIds(next),
+      containsAll(['food', 'housing']),
+    );
+  });
 }
