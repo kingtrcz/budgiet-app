@@ -47,66 +47,93 @@ class TransactionsScreen extends ConsumerWidget {
                       itemCount: rows.length,
                       itemBuilder: (context, i) {
                         final t = rows[i];
+                        Future<void> remove() async {
+                          final yes = await showDialog<bool>(
+                            context: context,
+                            builder: (c) => AlertDialog(
+                              title: const Text('Törlöd a tranzakciót?'),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, false),
+                                  child: const Text('Mégse'),
+                                ),
+                                TextButton(
+                                  onPressed: () => Navigator.pop(c, true),
+                                  child: const Text('Törlés'),
+                                ),
+                              ],
+                            ),
+                          );
+                          if (yes != true || !context.mounted) {
+                            return;
+                          }
+                          final repo = ref.read(transactionRepositoryProvider);
+                          await repo.setDeleted(t.id, true);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text('Tranzakció törölve'),
+                                action: SnackBarAction(
+                                  label: 'Visszavonás',
+                                  onPressed: () async {
+                                    try {
+                                      await repo.setDeleted(t.id, false);
+                                    } catch (e) {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(
+                                          context,
+                                        ).showSnackBar(
+                                          SnackBar(content: Text(e.toString())),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              ),
+                            );
+                          }
+                        }
+
                         return Card(
                           child: ListTile(
                             title: Text(t.description),
                             subtitle: Text(
                               '${types[t.type]} · ${t.transactionDate}',
                             ),
-                            trailing: Text(
-                              '${Money.format(t.originalAmountMinor, t.originalCurrencyCode)} ${t.originalCurrencyCode}',
-                            ),
-                            onTap: () =>
-                                context.push('/transactions/new', extra: t),
-                            onLongPress: () async {
-                              final yes = await showDialog<bool>(
-                                context: context,
-                                builder: (c) => AlertDialog(
-                                  title: const Text('Törlöd a tranzakciót?'),
-                                  actions: [
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(c, false),
-                                      child: const Text('Mégse'),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${Money.format(t.originalAmountMinor, t.originalCurrencyCode)} ${t.originalCurrencyCode}',
+                                ),
+                                PopupMenuButton<String>(
+                                  onSelected: (value) async {
+                                    if (value == 'edit') {
+                                      context.push(
+                                        '/transactions/new',
+                                        extra: t,
+                                      );
+                                    }
+                                    if (value == 'delete') {
+                                      await remove();
+                                    }
+                                  },
+                                  itemBuilder: (_) => const [
+                                    PopupMenuItem(
+                                      value: 'edit',
+                                      child: Text('Szerkesztés'),
                                     ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(c, true),
-                                      child: const Text('Törlés'),
+                                    PopupMenuItem(
+                                      value: 'delete',
+                                      child: Text('Törlés'),
                                     ),
                                   ],
                                 ),
-                              );
-                              if (yes != true || !context.mounted) {
-                                return;
-                              }
-                              final repo = ref.read(
-                                transactionRepositoryProvider,
-                              );
-                              await repo.setDeleted(t.id, true);
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: const Text('Tranzakció törölve'),
-                                    action: SnackBarAction(
-                                      label: 'Visszavonás',
-                                      onPressed: () async {
-                                        try {
-                                          await repo.setDeleted(t.id, false);
-                                        } catch (e) {
-                                          if (context.mounted) {
-                                            ScaffoldMessenger.of(context)
-                                                .showSnackBar(
-                                                  SnackBar(
-                                                    content: Text(e.toString()),
-                                                  ),
-                                                );
-                                          }
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                );
-                              }
-                            },
+                              ],
+                            ),
+                            onTap: () =>
+                                context.push('/transactions/new', extra: t),
+                            onLongPress: remove,
                           ),
                         );
                       },
@@ -126,6 +153,7 @@ class CategoryDialog extends ConsumerStatefulWidget {
 class _CategoryDialogState extends ConsumerState<CategoryDialog> {
   final name = TextEditingController();
   String type = 'expense';
+  String? parentId;
   String? error;
   bool busy = false;
   @override
@@ -159,7 +187,29 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
             items: ['income', 'expense']
                 .map((t) => DropdownMenuItem(value: t, child: Text(types[t]!)))
                 .toList(),
-            onChanged: busy ? null : (v) => setState(() => type = v!),
+            onChanged: busy
+                ? null
+                : (v) => setState(() {
+                    type = v!;
+                    parentId = null;
+                  }),
+          ),
+          DropdownButton<String>(
+            value: parentId,
+            isExpanded: true,
+            hint: const Text('Főkategória (opcionális)'),
+            items: [
+              const DropdownMenuItem<String>(
+                value: null,
+                child: Text('Nincs szülő'),
+              ),
+              ...(ref.watch(categoriesProvider).asData?.value ?? <Category>[])
+                  .where((c) => c.type == type && c.parentId == null)
+                  .map(
+                    (c) => DropdownMenuItem(value: c.id, child: Text(c.name)),
+                  ),
+            ],
+            onChanged: busy ? null : (v) => setState(() => parentId = v),
           ),
           if (error != null) Text(error!),
         ],
@@ -178,7 +228,7 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
                 try {
                   await ref
                       .read(transactionRepositoryProvider)
-                      .addCategory(name.text, type);
+                      .addCategory(name.text, type, parentId: parentId);
                   name.clear();
                 } catch (e) {
                   error = e.toString();
@@ -204,6 +254,7 @@ class TransactionForm extends ConsumerStatefulWidget {
 class _TransactionFormState extends ConsumerState<TransactionForm> {
   final description = TextEditingController();
   final amount = TextEditingController();
+  final received = TextEditingController();
   String type = 'expense';
   String? account, target, category, error;
   bool busy = false;
@@ -231,6 +282,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
       final entries = await db.select(db.transactionEntries).get();
       final own = entries.where((e) => e.transactionId == t.id).toList();
       final cats = await db.select(db.transactionCategories).get();
+      final targetRow = t.type == 'transfer'
+          ? (await db.select(db.accounts).get()).firstWhere(
+              (a) => a.id == own.firstWhere((e) => e.amountMinor > 0).accountId,
+            )
+          : null;
       if (!mounted) {
         return;
       }
@@ -239,7 +295,15 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             .firstWhere((e) => type == 'income' || e.amountMinor < 0)
             .accountId;
         if (type == 'transfer') {
-          target = own.firstWhere((e) => e.amountMinor > 0).accountId;
+          final entry = own.firstWhere((e) => e.amountMinor > 0);
+          target = entry.accountId;
+          final targetAccount = targetRow;
+          if (targetAccount != null) {
+            received.text = Money.format(
+              entry.amountMinor,
+              targetAccount.currencyCode,
+            );
+          }
         } else {
           category = cats.firstWhere((e) => e.transactionId == t.id).categoryId;
         }
@@ -256,6 +320,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   void dispose() {
     description.dispose();
     amount.dispose();
+    received.dispose();
     super.dispose();
   }
 
@@ -264,9 +329,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     final accounts = ref.watch(accountsProvider).asData?.value ?? [];
     final cats = ref.watch(categoriesProvider).asData?.value ?? [];
     final selected = accounts.where((a) => a.id == account).firstOrNull;
-    final targets = accounts
-        .where((a) => a.id != account && a.currency == selected?.currency)
-        .toList();
+    final targets = accounts.where((a) => a.id != account).toList();
+    final destination = targets.where((a) => a.id == target).firstOrNull;
+    final foreign =
+        type == 'transfer' &&
+        destination != null &&
+        destination.currency != selected?.currency;
     final choices = cats.where((c) => c.type == type).toList();
     return Scaffold(
       appBar: AppBar(
@@ -334,7 +402,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         .map(
                           (a) => DropdownMenuItem(
                             value: a.id,
-                            child: Text(a.name),
+                            child: Text('${a.name} (${a.currency})'),
                           ),
                         )
                         .toList(),
@@ -351,7 +419,11 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         .map(
                           (c) => DropdownMenuItem(
                             value: c.id,
-                            child: Text(c.name),
+                            child: Text(
+                              c.parentId == null
+                                  ? c.name
+                                  : '${cats.where((p) => p.id == c.parentId).firstOrNull?.name ?? ""} / ${c.name}',
+                            ),
                           ),
                         )
                         .toList(),
@@ -372,6 +444,16 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                     labelText: 'Összeg (${selected?.currency ?? "–"})',
                   ),
                 ),
+                if (foreign)
+                  TextField(
+                    controller: received,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'Jóváírt összeg (${destination.currency})',
+                    ),
+                  ),
                 TextButton(
                   onPressed: busy
                       ? null
@@ -413,6 +495,12 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                                   type: type,
                                   accountId: selected.id,
                                   targetId: target,
+                                  targetAmount: foreign
+                                      ? Money.parse(
+                                          received.text,
+                                          destination.currency,
+                                        )
+                                      : null,
                                   categoryId: category,
                                   amount: Money.parse(
                                     amount.text,

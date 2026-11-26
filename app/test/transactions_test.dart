@@ -82,4 +82,49 @@ void main() {
     );
     expect(await balance('a'), 110000);
   });
+  test('Foreign transfer preserves both amounts and category depth', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final accounts = LocalAccountRepository(db);
+    final repo = TransactionRepository(db);
+    await accounts.save(
+      const FinancialAccount(
+        id: 'h',
+        name: 'HUF',
+        type: 'bank',
+        currency: 'HUF',
+        balance: 1000000,
+      ),
+    );
+    await accounts.save(
+      const FinancialAccount(
+        id: 'e',
+        name: 'EUR',
+        type: 'bank',
+        currency: 'EUR',
+        balance: 0,
+      ),
+    );
+    await repo.save(
+      type: 'transfer',
+      accountId: 'h',
+      targetId: 'e',
+      amount: 400000,
+      targetAmount: 1000,
+      description: 'FX',
+      date: '2026-11-26',
+    );
+    final rows = await accounts.watch().first;
+    expect(rows.firstWhere((a) => a.id == 'h').balance, 600000);
+    expect(rows.firstWhere((a) => a.id == 'e').balance, 1000);
+    await repo.addCategory('Groceries', 'expense', parentId: 'food');
+    final child = (await repo.watchCategories().first).firstWhere(
+      (c) => c.name == 'Groceries',
+    );
+    expect(child.parentId, 'food');
+    await expectLater(
+      repo.addCategory('Too deep', 'expense', parentId: child.id),
+      throwsStateError,
+    );
+  });
 }

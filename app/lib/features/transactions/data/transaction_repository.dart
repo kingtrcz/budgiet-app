@@ -16,9 +16,17 @@ class TransactionRepository {
             ]))
           .watch();
   Stream<List<Category>> watchCategories() => db.select(db.categories).watch();
-  Future<void> addCategory(String name, String type) async {
+  Future<void> addCategory(String name, String type, {String? parentId}) async {
     if (name.trim().isEmpty || !['income', 'expense'].contains(type)) {
       throw ArgumentError('Érvénytelen kategória.');
+    }
+    if (parentId != null) {
+      final parent = await (db.select(
+        db.categories,
+      )..where((c) => c.id.equals(parentId))).getSingle();
+      if (parent.parentId != null || parent.type != type) {
+        throw StateError('Érvénytelen szülőkategória.');
+      }
     }
     await db
         .into(db.categories)
@@ -27,6 +35,7 @@ class TransactionRepository {
             id: const Uuid().v4(),
             name: name.trim(),
             type: type,
+            parentId: Value(parentId),
           ),
         );
   }
@@ -36,6 +45,7 @@ class TransactionRepository {
     required String type,
     required String accountId,
     String? targetId,
+    int? targetAmount,
     String? categoryId,
     required int amount,
     required String description,
@@ -59,11 +69,17 @@ class TransactionRepository {
       final target = await (db.select(
         db.accounts,
       )..where((a) => a.id.equals(targetId))).getSingle();
-      if (target.archivedAt != null ||
-          target.currencyCode != account.currencyCode) {
-        throw StateError(
-          'Csak azonos pénznemű aktív számlák között lehet átvezetni.',
-        );
+      if (target.archivedAt != null) {
+        throw StateError('Archivált célszámla.');
+      }
+      if (target.currencyCode != account.currencyCode) {
+        if (targetAmount == null ||
+            targetAmount <= 0 ||
+            targetAmount > 9000000000000000) {
+          throw StateError('Add meg a jóváírt devizaösszeget.');
+        }
+      } else if (targetAmount != null && targetAmount != amount) {
+        throw StateError('Azonos pénznemnél az összegeknek egyezniük kell.');
       }
     } else {
       if (categoryId == null) {
@@ -135,7 +151,7 @@ class TransactionRepository {
               id: const Uuid().v4(),
               transactionId: key,
               accountId: targetId!,
-              amountMinor: amount,
+              amountMinor: targetAmount ?? amount,
             ),
           );
     } else {
