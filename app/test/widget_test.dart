@@ -62,7 +62,7 @@ void main() {
         await settleDatabase(tester);
         expect(find.text('Alapértelmezett pénznem'), findsOneWidget);
       } finally {
-        await tester.pumpWidget(const ProviderScope(child: SizedBox.shrink()));
+        await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
         await db.close().timeout(const Duration(seconds: 5));
       }
@@ -95,7 +95,7 @@ void main() {
         await settleDatabase(tester);
         expect(find.text('Tranzakció rögzítése'), findsOneWidget);
       } finally {
-        await tester.pumpWidget(const ProviderScope(child: SizedBox.shrink()));
+        await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
         await db.close().timeout(const Duration(seconds: 5));
       }

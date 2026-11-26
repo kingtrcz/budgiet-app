@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drift/drift.dart' show InsertMode;
+
+import '../../../../infrastructure/database/app_database.dart';
 
 import '../../../../core/money/money.dart';
 import '../../../accounts/presentation/providers/account_providers.dart';
@@ -24,6 +27,38 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   int days = 30;
   String currency = 'HUF';
   String change = '0';
+  String scenarioName = '';
+  final events = <int>[];
+  Future<void> saveScenario() async {
+    if (scenarioName.trim().isEmpty) return;
+    await repo.db
+        .into(repo.db.userSettings)
+        .insert(
+          UserSettingsCompanion.insert(
+            key: 'scenario:$currency:${scenarioName.trim()}',
+            value: events.join(','),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+    if (mounted) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Forgatókönyv mentve.')));
+    }
+  }
+
+  Future<void> restoreScenario() async {
+    final rows = await repo.db.select(repo.db.userSettings).get();
+    final key = 'scenario:$currency:${scenarioName.trim()}';
+    final matches = rows.where((r) => r.key == key);
+    if (!mounted || matches.isEmpty) return;
+    setState(() {
+      events.clear();
+      if (matches.first.value.isNotEmpty) {
+        events.addAll(matches.first.value.split(',').map(int.parse));
+      }
+    });
+  }
+
   late Future<Map<String, CurrencySummary>> data;
   late final InsightsRepository repo;
   @override
@@ -111,7 +146,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         ChoiceChip(
                           label: Text(c),
                           selected: currency == c,
-                          onSelected: (_) => setState(() => currency = c),
+                          onSelected: (_) => setState(() {
+                            currency = c;
+                            events.clear();
+                          }),
                         ),
                     ],
                   ),
@@ -124,6 +162,51 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                       signed: true,
                     ),
                     onChanged: (v) => setState(() => change = v),
+                  ),
+                  TextButton(
+                    onPressed: () {
+                      try {
+                        final amount = Money.parse(change, currency);
+                        setState(() {
+                          events.add(amount);
+                        });
+                      } catch (_) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Érvénytelen összeg.')),
+                        );
+                      }
+                    },
+                    child: const Text('Esemény hozzáadása'),
+                  ),
+                  for (var i = 0; i < events.length; i++)
+                    ListTile(
+                      title: Text(
+                        '${Money.format(events[i], currency)} $currency',
+                      ),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.delete),
+                        onPressed: () => setState(() {
+                          events.removeAt(i);
+                        }),
+                      ),
+                    ),
+                  TextField(
+                    decoration: const InputDecoration(
+                      labelText: 'Forgatókönyv neve',
+                    ),
+                    onChanged: (v) => scenarioName = v,
+                  ),
+                  Wrap(
+                    children: [
+                      TextButton(
+                        onPressed: saveScenario,
+                        child: const Text('Mentés'),
+                      ),
+                      TextButton(
+                        onPressed: restoreScenario,
+                        child: const Text('Betöltés'),
+                      ),
+                    ],
                   ),
                   Text(simulation(values)),
                   const Text('A szimuláció nem módosítja a pénzügyi adatokat.'),
@@ -138,7 +221,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   String simulation(Map<String, CurrencySummary> values) {
     try {
-      return 'Szimulált egyenleg: ${Money.format((values[currency] ?? CurrencySummary()).simulate(Money.parse(change, currency)), currency)} $currency';
+      return 'Szimulált egyenleg: ${Money.format((values[currency] ?? CurrencySummary()).simulate(events.isEmpty ? Money.parse(change, currency) : events.fold<int>(0, (a, b) => a + b)), currency)} $currency';
     } catch (_) {
       return 'Adj meg érvényes összeget.';
     }

@@ -57,6 +57,96 @@ class PlanningRepository {
         );
   }
 
+  // Existing occurrences retain their original amount and schedule.
+  Future<void> editRule(String ruleId, String name, int amount) async {
+    positive(amount);
+    if (name.trim().isEmpty) throw ArgumentError('Név szükséges.');
+    await (db.update(
+      db.recurringRules,
+    )..where((r) => r.id.equals(ruleId))).write(
+      RecurringRulesCompanion(
+        name: Value(name.trim()),
+        amountMinor: Value(amount),
+      ),
+    );
+  }
+
+  Future<void> closeGoal(String goalId) => db.transaction(() async {
+    final rows = await (db.select(
+      db.goalAllocations,
+    )..where((a) => a.goalId.equals(goalId))).get();
+    final totals = <String, int>{};
+    for (final a in rows) {
+      totals.update(
+        a.accountId,
+        (n) => n + a.amountMinor,
+        ifAbsent: () => a.amountMinor,
+      );
+    }
+    for (final e in totals.entries) {
+      if (e.value != 0) {
+        await db
+            .into(db.goalAllocations)
+            .insert(
+              GoalAllocationsCompanion.insert(
+                id: id(),
+                goalId: goalId,
+                accountId: e.key,
+                amountMinor: -e.value,
+              ),
+            );
+      }
+    }
+    await db
+        .into(db.userSettings)
+        .insert(
+          UserSettingsCompanion.insert(
+            key: 'closedGoal:$goalId',
+            value: 'true',
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+  });
+
+  Future<bool> isGoalClosed(String goalId) async =>
+      (await (db.select(db.userSettings)
+                ..where((s) => s.key.equals('closedGoal:$goalId')))
+              .getSingleOrNull())
+          ?.value ==
+      'true';
+
+  Future<void> renewBudget(Budget b) async {
+    final start = DateTime.parse(b.startDate);
+    final end = DateTime.parse(b.endDate);
+    final next = DateTime(end.year, end.month, end.day + 1);
+    final length = DateTime.utc(
+      end.year,
+      end.month,
+      end.day,
+    ).difference(DateTime.utc(start.year, start.month, start.day)).inDays;
+    final nextEnd = DateTime(next.year, next.month, next.day + length);
+    await db.transaction(() async {
+      final existing =
+          await (db.select(db.budgets)..where(
+                (r) =>
+                    r.name.equals(b.name) &
+                    r.categoryId.equals(b.categoryId) &
+                    r.currencyCode.equals(b.currencyCode) &
+                    r.startDate.equals(day(next)),
+              ))
+              .get();
+      if (existing.isNotEmpty) throw StateError('Ez az időszak már létezik.');
+      await addBudget(
+        b.name,
+        b.categoryId,
+        b.currencyCode,
+        b.amountMinor,
+        next,
+        nextEnd,
+      );
+    });
+  }
+
   Future<void> deactivateRule(String id) async {
     await (db.update(db.recurringRules)..where((r) => r.id.equals(id))).write(
       const RecurringRulesCompanion(active: Value(false)),
@@ -261,6 +351,7 @@ class PlanningRepository {
 
   Future<void> allocate(String goal, String account, int amount) =>
       db.transaction(() async {
+        if (await isGoalClosed(goal)) throw StateError('A cél lezárt.');
         if (amount == 0) {
           throw ArgumentError('Nem nulla összeg szükséges.');
         }

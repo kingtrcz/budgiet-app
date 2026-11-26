@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/money/money.dart';
 import '../../../../infrastructure/database/app_database.dart';
 import '../../../accounts/presentation/providers/account_providers.dart';
+import '../../../accounts/data/account_repository.dart';
+import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../data/planning_repository.dart';
 
 class PlanningScreen extends ConsumerStatefulWidget {
@@ -88,7 +90,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   }
 
   Future<void> create(String kind) async {
-    final accounts = await ref.read(accountRepositoryProvider).watch().first;
+    final accounts = await LocalAccountRepository(db).list();
     final categories = await db.select(db.categories).get();
     if (!mounted) {
       return;
@@ -191,6 +193,25 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       widgets.add(
         ListTile(
           title: Text(r.name),
+          onTap: !r.active
+              ? null
+              : () => run(() async {
+                  final currency = accounts
+                      .firstWhere((a) => a.id == r.accountId)
+                      .currencyCode;
+                  final v = await form(
+                    'Szabály szerkesztése (új esedékességek)',
+                    ['Név', 'Összeg'],
+                    [r.name, Money.format(r.amountMinor, currency)],
+                  );
+                  if (v != null) {
+                    await repo.editRule(
+                      r.id,
+                      v[0],
+                      Money.parse(v[1], currency),
+                    );
+                  }
+                }),
           subtitle: Text(
             '${r.frequency} • ${r.startDate} • ${r.active ? "Aktív" : "Leállítva"}',
           ),
@@ -253,8 +274,17 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       widgets.add(
         ListTile(
           title: Text(b.name),
+          trailing: IconButton(
+            tooltip: 'Következő időszak',
+            icon: const Icon(Icons.repeat),
+            onPressed: () => run(() => repo.renewBudget(b)),
+          ),
           subtitle: Text(
-            '${b.startDate} – ${b.endDate}\n${Money.format(spent, b.currencyCode)} / ${Money.format(b.amountMinor, b.currencyCode)} ${b.currencyCode}${spent > b.amountMinor ? ' • Túllépés' : ''}',
+            '${b.startDate} – ${b.endDate}\n${Money.format(spent, b.currencyCode)} / ${Money.format(b.amountMinor, b.currencyCode)} ${b.currencyCode}${spent > b.amountMinor
+                ? ' • Túllépés'
+                : spent * 100 >= b.amountMinor * 80
+                ? ' • 80% felett'
+                : ''}',
           ),
           onTap: () => run(() async {
             final v = await form(
@@ -282,55 +312,74 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       ),
     ]);
     for (final g in goals) {
+      final closed = await repo.isGoalClosed(g.id);
       final reserved = allocations
           .where((a) => a.goalId == g.id)
           .fold<int>(0, (s, a) => s + a.amountMinor);
       widgets.add(
         ListTile(
-          title: Text(g.name),
-          onTap: () => run(() async {
-            final v = await form(
-              'Cél szerkesztése',
-              ['Név', 'Célösszeg', 'Határidő'],
-              [g.name, Money.format(g.targetMinor, g.currencyCode), g.deadline],
-            );
-            if (v != null) {
-              await repo.editGoal(
-                g.id,
-                v[0],
-                Money.parse(v[1], g.currencyCode),
-                DateTime.parse(v[2]),
-              );
-            }
-          }),
+          title: Text('${g.name}${closed ? " • Lezárt" : ""}'),
+          onLongPress: closed
+              ? null
+              : () => run(() async {
+                  final v = await form(
+                    'Cél lezárása és foglalások feloldása',
+                    ['Írd be: LEZÁR'],
+                    [''],
+                  );
+                  if (v != null && v[0] == 'LEZÁR') await repo.closeGoal(g.id);
+                }),
+          onTap: closed
+              ? null
+              : () => run(() async {
+                  final v = await form(
+                    'Cél szerkesztése',
+                    ['Név', 'Célösszeg', 'Határidő'],
+                    [
+                      g.name,
+                      Money.format(g.targetMinor, g.currencyCode),
+                      g.deadline,
+                    ],
+                  );
+                  if (v != null) {
+                    await repo.editGoal(
+                      g.id,
+                      v[0],
+                      Money.parse(v[1], g.currencyCode),
+                      DateTime.parse(v[2]),
+                    );
+                  }
+                }),
           subtitle: Text(
             '${Money.format(reserved, g.currencyCode)} / ${Money.format(g.targetMinor, g.currencyCode)} ${g.currencyCode} • ${g.deadline}',
           ),
-          trailing: TextButton(
-            onPressed: () => run(() async {
-              final eligible = accounts
-                  .where(
-                    (a) =>
-                        a.archivedAt == null &&
-                        a.type != 'credit' &&
-                        a.currencyCode == g.currencyCode,
-                  )
-                  .toList();
-              final v = await form(
-                'Allokáció\n${eligible.map((a) => '${a.name}: ${a.id}').join('\n')}',
-                ['Számla azonosító', 'Összeg (negatív: feloldás)'],
-                [eligible.isEmpty ? '' : eligible.first.id, ''],
-              );
-              if (v != null) {
-                await repo.allocate(
-                  g.id,
-                  v[0],
-                  Money.parse(v[1], g.currencyCode),
-                );
-              }
-            }),
-            child: const Text('Allokáció'),
-          ),
+          trailing: closed
+              ? null
+              : TextButton(
+                  onPressed: () => run(() async {
+                    final eligible = accounts
+                        .where(
+                          (a) =>
+                              a.archivedAt == null &&
+                              a.type != 'credit' &&
+                              a.currencyCode == g.currencyCode,
+                        )
+                        .toList();
+                    final v = await form(
+                      'Allokáció\n${eligible.map((a) => '${a.name}: ${a.id}').join('\n')}',
+                      ['Számla azonosító', 'Összeg (negatív: feloldás)'],
+                      [eligible.isEmpty ? '' : eligible.first.id, ''],
+                    );
+                    if (v != null) {
+                      await repo.allocate(
+                        g.id,
+                        v[0],
+                        Money.parse(v[1], g.currencyCode),
+                      );
+                    }
+                  }),
+                  child: const Text('Allokáció'),
+                ),
         ),
       );
     }
@@ -340,6 +389,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(accountsProvider, (_, next) {
+      refresh();
+    });
+    ref.listen(transactionsProvider, (_, next) {
       refresh();
     });
     return Column(
