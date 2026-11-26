@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/money/money.dart';
 import '../../../infrastructure/database/app_database.dart';
 import '../../accounts/data/account_repository.dart';
 import '../../transactions/data/transaction_repository.dart';
@@ -56,10 +57,48 @@ class PlanningRepository {
         );
   }
 
+  Future<void> deactivateRule(String id) async {
+    await (db.update(db.recurringRules)..where((r) => r.id.equals(id))).write(
+      const RecurringRulesCompanion(active: Value(false)),
+    );
+  }
+
+  Future<void> editBudget(String id, String name, int amount) async {
+    positive(amount);
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Név szükséges.');
+    }
+    await (db.update(db.budgets)..where((b) => b.id.equals(id))).write(
+      BudgetsCompanion(name: Value(name.trim()), amountMinor: Value(amount)),
+    );
+  }
+
+  Future<void> editGoal(
+    String id,
+    String name,
+    int amount,
+    DateTime deadline,
+  ) async {
+    positive(amount);
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Név szükséges.');
+    }
+    await (db.update(db.savingsGoals)..where((g) => g.id.equals(id))).write(
+      SavingsGoalsCompanion(
+        name: Value(name.trim()),
+        targetMinor: Value(amount),
+        deadline: Value(day(deadline)),
+      ),
+    );
+  }
+
   Future<void> generate(DateTime until) => db.transaction(() async {
     final rules = await (db.select(
       db.recurringRules,
     )..where((r) => r.active.equals(true))).get();
+    final existing = (await db.select(db.recurringOccurrences).get())
+        .map((o) => o.id)
+        .toSet();
     for (final r in rules) {
       final start = DateTime.parse(r.startDate);
       for (var i = 0; i < 10000; i++) {
@@ -79,6 +118,7 @@ class PlanningRepository {
           break;
         }
         final key = '${r.id}:${day(due)}';
+        if (existing.contains(key)) continue;
         await db
             .into(db.recurringOccurrences)
             .insert(
@@ -113,6 +153,9 @@ class PlanningRepository {
         final r = await (db.select(
           db.recurringRules,
         )..where((r) => r.id.equals(o.ruleId))).getSingle();
+        if (!r.active) {
+          throw StateError('A szabály nem aktív.');
+        }
         if (amount > o.amountMinor - await paid(occurrence)) {
           throw StateError('Az összeg meghaladja a fennmaradó tartozást.');
         }
@@ -150,7 +193,9 @@ class PlanningRepository {
     DateTime end,
   ) async {
     positive(amount);
-    if (name.trim().isEmpty || end.isBefore(start)) {
+    if (name.trim().isEmpty ||
+        end.isBefore(start) ||
+        !Money.currencies.containsKey(currency)) {
       throw ArgumentError('Érvénytelen keret.');
     }
     final c = await (db.select(
@@ -198,8 +243,8 @@ class PlanningRepository {
     DateTime deadline,
   ) async {
     positive(amount);
-    if (name.trim().isEmpty) {
-      throw ArgumentError('Név szükséges.');
+    if (name.trim().isEmpty || !Money.currencies.containsKey(currency)) {
+      throw ArgumentError('Érvénytelen céladatok.');
     }
     await db
         .into(db.savingsGoals)
@@ -224,7 +269,7 @@ class PlanningRepository {
         )..where((g) => g.id.equals(goal))).getSingle();
         final a = (await LocalAccountRepository(
           db,
-        ).watch().first).firstWhere((a) => a.id == account);
+        ).list()).firstWhere((a) => a.id == account);
         if (a.type == 'credit' || a.currency != g.currencyCode) {
           throw StateError('Nem megfelelő számla.');
         }

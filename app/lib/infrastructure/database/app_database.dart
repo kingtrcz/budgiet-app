@@ -145,6 +145,13 @@ class GoalAllocations extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+class UserSettings extends Table {
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
 @DriftDatabase(
   tables: [
     Currencies,
@@ -160,6 +167,7 @@ class GoalAllocations extends Table {
     Budgets,
     SavingsGoals,
     GoalAllocations,
+    UserSettings,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -187,7 +195,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -232,6 +240,9 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(savingsGoals);
           await m.createTable(goalAllocations);
         });
+      }
+      if (from < 5) {
+        await m.createTable(userSettings);
       }
     },
     beforeOpen: (_) async => customStatement('PRAGMA foreign_keys = ON'),

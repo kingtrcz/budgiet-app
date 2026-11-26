@@ -2,10 +2,10 @@ import '../../infrastructure/database/app_database.dart';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:material_ui/material_ui.dart';
+
+import '../../features/settings/presentation/settings_screen.dart';
 
 import 'app_shell.dart';
-import '../../shared/widgets/section_screen.dart';
 import '../../features/dashboard/presentation/screens/dashboard_screen.dart';
 import '../../features/accounts/presentation/screens/accounts_screen.dart';
 import '../../features/transactions/presentation/screens/transactions_screen.dart';
@@ -63,14 +63,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         path: '/settings',
-        builder: (context, state) => Scaffold(
-          appBar: AppBar(title: const Text('Beállítások')),
-          body: const SectionScreen(
-            icon: Icons.settings_outlined,
-            title: 'Beállítások',
-            description: 'A beállítások fejlesztés alatt állnak.',
-          ),
-        ),
+        builder: (context, state) => const SettingsScreen(),
       ),
       GoRoute(
         path: '/transactions/new',

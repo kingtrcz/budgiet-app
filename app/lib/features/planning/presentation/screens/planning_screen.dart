@@ -24,7 +24,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
 
   void refresh() {
     if (mounted) {
-      setState(() => content = load());
+      setState(() {
+        content = load();
+      });
     }
   }
 
@@ -189,12 +191,23 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       widgets.add(
         ListTile(
           title: Text(r.name),
-          subtitle: Text('${r.frequency} • ${r.startDate}'),
+          subtitle: Text(
+            '${r.frequency} • ${r.startDate} • ${r.active ? "Aktív" : "Leállítva"}',
+          ),
+          trailing: r.active
+              ? TextButton(
+                  onPressed: () => run(() => repo.deactivateRule(r.id)),
+                  child: const Text('Leállítás'),
+                )
+              : null,
         ),
       );
     }
     for (final o in occurrences) {
       final r = rules.firstWhere((r) => r.id == o.ruleId);
+      if (!r.active) {
+        continue;
+      }
       final currency = accounts
           .firstWhere((a) => a.id == r.accountId)
           .currencyCode;
@@ -243,6 +256,20 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
           subtitle: Text(
             '${b.startDate} – ${b.endDate}\n${Money.format(spent, b.currencyCode)} / ${Money.format(b.amountMinor, b.currencyCode)} ${b.currencyCode}${spent > b.amountMinor ? ' • Túllépés' : ''}',
           ),
+          onTap: () => run(() async {
+            final v = await form(
+              'Keret szerkesztése',
+              ['Név', 'Összeg'],
+              [b.name, Money.format(b.amountMinor, b.currencyCode)],
+            );
+            if (v != null) {
+              await repo.editBudget(
+                b.id,
+                v[0],
+                Money.parse(v[1], b.currencyCode),
+              );
+            }
+          }),
         ),
       );
     }
@@ -261,6 +288,21 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
       widgets.add(
         ListTile(
           title: Text(g.name),
+          onTap: () => run(() async {
+            final v = await form(
+              'Cél szerkesztése',
+              ['Név', 'Célösszeg', 'Határidő'],
+              [g.name, Money.format(g.targetMinor, g.currencyCode), g.deadline],
+            );
+            if (v != null) {
+              await repo.editGoal(
+                g.id,
+                v[0],
+                Money.parse(v[1], g.currencyCode),
+                DateTime.parse(v[2]),
+              );
+            }
+          }),
           subtitle: Text(
             '${Money.format(reserved, g.currencyCode)} / ${Money.format(g.targetMinor, g.currencyCode)} ${g.currencyCode} • ${g.deadline}',
           ),
@@ -297,6 +339,9 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(accountsProvider, (_, next) {
+      refresh();
+    });
     return Column(
       children: [
         Row(

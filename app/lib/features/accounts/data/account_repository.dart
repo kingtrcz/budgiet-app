@@ -8,27 +8,29 @@ import '../domain/account.dart';
 class LocalAccountRepository implements AccountRepository {
   LocalAccountRepository(this.db);
   final AppDatabase db;
+  Selectable<QueryRow> _balances() => db.customSelect(
+    'SELECT a.*, a.opening_balance_minor + COALESCE((SELECT SUM(e.amount_minor) FROM transaction_entries e JOIN transactions t ON t.id=e.transaction_id WHERE e.account_id=a.id AND t.deleted_at IS NULL),0) AS balance FROM accounts a WHERE a.archived_at IS NULL ORDER BY a.name',
+    readsFrom: {db.accounts, db.transactions, db.transactionEntries},
+  );
+
   @override
-  Stream<List<FinancialAccount>> watch() => db
-      .customSelect(
-        'SELECT a.*, a.opening_balance_minor + COALESCE((SELECT SUM(e.amount_minor) FROM transaction_entries e JOIN transactions t ON t.id=e.transaction_id WHERE e.account_id=a.id AND t.deleted_at IS NULL),0) AS balance FROM accounts a WHERE a.archived_at IS NULL ORDER BY a.name',
-        readsFrom: {db.accounts, db.transactions, db.transactionEntries},
-      )
-      .watch()
+  Stream<List<FinancialAccount>> watch() => _balances().watch().map(_decode);
+
+  Future<List<FinancialAccount>> list() async =>
+      _decode(await _balances().get());
+
+  List<FinancialAccount> _decode(List<QueryRow> rows) => rows
       .map(
-        (rows) => rows
-            .map(
-              (r) => FinancialAccount(
-                id: r.read<String>('id'),
-                name: r.read<String>('name'),
-                type: r.read<String>('type'),
-                currency: r.read<String>('currency_code'),
-                balance: r.read<int>('balance'),
-                creditLimit: r.readNullable<int>('credit_limit_minor'),
-              ),
-            )
-            .toList(),
-      );
+        (r) => FinancialAccount(
+          id: r.read<String>('id'),
+          name: r.read<String>('name'),
+          type: r.read<String>('type'),
+          currency: r.read<String>('currency_code'),
+          balance: r.read<int>('balance'),
+          creditLimit: r.readNullable<int>('credit_limit_minor'),
+        ),
+      )
+      .toList();
   @override
   Future<void> save(FinancialAccount a) async {
     if (a.name.trim().isEmpty ||

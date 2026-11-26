@@ -56,5 +56,11 @@ void main() {
     await expectLater(repo.allocate(g.id, 'a', 50000), throwsStateError);
     await repo.allocate(g.id, 'a', -10000);
     expect((await accounts.watch().first).single.balance, 96000);
+    expect((await accounts.list()).single.balance, 96000);
+    await repo.deactivateRule(occurrences.first.ruleId);
+    await expectLater(
+      repo.pay(o.id, 1000, DateTime(2026, 2, 1)),
+      throwsStateError,
+    );
   });
 }
