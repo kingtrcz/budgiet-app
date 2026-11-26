@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../../../../infrastructure/database/cloud_sync.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../infrastructure/database/app_database.dart';
@@ -13,8 +17,15 @@ final databaseProvider = Provider<AppDatabase>((ref) {
   final uid = ref.watch(sessionUidProvider);
   final db = uid == null ? AppDatabase() : AppDatabase.forUser(uid);
   ref.onDispose(() {
-    db.close();
+    final sync = uid == null ? null : syncInstances.remove(db);
+    unawaited(() async {
+      await sync?.stop();
+      await db.close();
+    }());
   });
+  if (uid != null) {
+    syncInstances[db] = CloudSync(db, uid)..start();
+  }
   return db;
 });
 final accountRepositoryProvider = Provider<AccountRepository>(
@@ -22,4 +33,9 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 );
 final accountsProvider = StreamProvider<List<FinancialAccount>>(
   (ref) => ref.watch(accountRepositoryProvider).watch(),
+);
+
+final syncInstances = <AppDatabase, CloudSync>{};
+final cloudSyncProvider = Provider<CloudSync?>(
+  (ref) => syncInstances[ref.watch(databaseProvider)],
 );

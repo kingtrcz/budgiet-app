@@ -12,6 +12,7 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(databaseProvider);
+    final sync = ref.watch(cloudSyncProvider);
     final signOut = ref.watch(sessionSignOutProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Beállítások')),
@@ -52,6 +53,21 @@ class SettingsScreen extends ConsumerWidget {
                       }
                     }
                   },
+                ),
+              if (sync != null)
+                StreamBuilder<String>(
+                  stream: sync.status.stream,
+                  initialData: sync.message,
+                  builder: (context, state) => ListTile(
+                    title: const Text('Felhőszinkronizáció'),
+                    subtitle: Text(state.data ?? sync.message),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.sync),
+                      onPressed: () async {
+                        await sync.sync();
+                      },
+                    ),
+                  ),
                 ),
               const Text('Alapértelmezett pénznem'),
               Wrap(
