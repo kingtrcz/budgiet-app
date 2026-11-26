@@ -184,6 +184,12 @@ class TransactionRepository {
       if (old.deletedAt != null) {
         throw StateError('Törölt tranzakció.');
       }
+      final payments = await (db.select(
+        db.recurringPayments,
+      )..where((p) => p.transactionId.equals(key))).get();
+      if (payments.isNotEmpty) {
+        throw StateError('Rendszeres teljesítés nem szerkeszthető.');
+      }
       await ensureEditable(old);
       await snapshot(old);
       await (db.update(db.transactions)..where((t) => t.id.equals(key))).write(

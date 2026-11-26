@@ -1,0 +1,253 @@
+import 'package:drift/drift.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../infrastructure/database/app_database.dart';
+import '../../accounts/data/account_repository.dart';
+import '../../transactions/data/transaction_repository.dart';
+
+class PlanningRepository {
+  PlanningRepository(this.db);
+  final AppDatabase db;
+  String id() => const Uuid().v4();
+  static String day(DateTime d) => d.toIso8601String().substring(0, 10);
+  void positive(int n) {
+    if (n <= 0) {
+      throw ArgumentError('Pozitív összeg szükséges.');
+    }
+  }
+
+  Future<void> addRule(
+    String name,
+    String account,
+    String category,
+    String type,
+    int amount,
+    DateTime start,
+    String frequency,
+  ) async {
+    positive(amount);
+    if (name.trim().isEmpty ||
+        !['weekly', 'monthly', 'yearly'].contains(frequency)) {
+      throw ArgumentError('Érvénytelen szabály.');
+    }
+    final a = await (db.select(
+      db.accounts,
+    )..where((a) => a.id.equals(account))).getSingle();
+    final c = await (db.select(
+      db.categories,
+    )..where((c) => c.id.equals(category))).getSingle();
+    if (a.archivedAt != null || c.type != type) {
+      throw StateError('Érvénytelen számla vagy kategória.');
+    }
+    await db
+        .into(db.recurringRules)
+        .insert(
+          RecurringRulesCompanion.insert(
+            id: id(),
+            name: name.trim(),
+            accountId: account,
+            categoryId: category,
+            type: type,
+            amountMinor: amount,
+            startDate: day(start),
+            frequency: frequency,
+            active: true,
+          ),
+        );
+  }
+
+  Future<void> generate(DateTime until) => db.transaction(() async {
+    final rules = await (db.select(
+      db.recurringRules,
+    )..where((r) => r.active.equals(true))).get();
+    for (final r in rules) {
+      final start = DateTime.parse(r.startDate);
+      for (var i = 0; i < 10000; i++) {
+        final month = DateTime(
+          start.year,
+          start.month + i * (r.frequency == 'yearly' ? 12 : 1),
+        );
+        final last = DateTime(month.year, month.month + 1, 0).day;
+        final due = r.frequency == 'weekly'
+            ? DateTime(start.year, start.month, start.day + 7 * i)
+            : DateTime(
+                month.year,
+                month.month,
+                start.day > last ? last : start.day,
+              );
+        if (day(due).compareTo(day(until)) > 0) {
+          break;
+        }
+        final key = '${r.id}:${day(due)}';
+        await db
+            .into(db.recurringOccurrences)
+            .insert(
+              RecurringOccurrencesCompanion.insert(
+                id: key,
+                ruleId: r.id,
+                dueDate: day(due),
+                amountMinor: r.amountMinor,
+              ),
+              mode: InsertMode.insertOrIgnore,
+            );
+      }
+    }
+  });
+  Future<int> paid(String occurrence) async {
+    final rows = await db
+        .customSelect(
+          'SELECT COALESCE(SUM(t.original_amount_minor),0) AS total FROM recurring_payments p JOIN transactions t ON t.id=p.transaction_id WHERE p.occurrence_id=? AND t.deleted_at IS NULL',
+          variables: [Variable.withString(occurrence)],
+          readsFrom: {db.recurringPayments, db.transactions},
+        )
+        .getSingle();
+    return rows.read<int>('total');
+  }
+
+  Future<void> pay(String occurrence, int amount, DateTime date) =>
+      db.transaction(() async {
+        positive(amount);
+        final o = await (db.select(
+          db.recurringOccurrences,
+        )..where((o) => o.id.equals(occurrence))).getSingle();
+        final r = await (db.select(
+          db.recurringRules,
+        )..where((r) => r.id.equals(o.ruleId))).getSingle();
+        if (amount > o.amountMinor - await paid(occurrence)) {
+          throw StateError('Az összeg meghaladja a fennmaradó tartozást.');
+        }
+        final before = (await db.select(db.transactions).get())
+            .map((t) => t.id)
+            .toSet();
+        await TransactionRepository(db).save(
+          type: r.type,
+          accountId: r.accountId,
+          categoryId: r.categoryId,
+          amount: amount,
+          description: r.name,
+          date: day(date),
+        );
+        final created = (await db.select(db.transactions).get()).singleWhere(
+          (t) => !before.contains(t.id),
+        );
+        await db
+            .into(db.recurringPayments)
+            .insert(
+              RecurringPaymentsCompanion.insert(
+                id: id(),
+                occurrenceId: occurrence,
+                transactionId: created.id,
+                amountMinor: amount,
+              ),
+            );
+      });
+  Future<void> addBudget(
+    String name,
+    String category,
+    String currency,
+    int amount,
+    DateTime start,
+    DateTime end,
+  ) async {
+    positive(amount);
+    if (name.trim().isEmpty || end.isBefore(start)) {
+      throw ArgumentError('Érvénytelen keret.');
+    }
+    final c = await (db.select(
+      db.categories,
+    )..where((c) => c.id.equals(category))).getSingle();
+    if (c.type != 'expense') {
+      throw ArgumentError('Kiadási kategória szükséges.');
+    }
+    await db
+        .into(db.budgets)
+        .insert(
+          BudgetsCompanion.insert(
+            id: id(),
+            name: name.trim(),
+            categoryId: category,
+            currencyCode: currency,
+            amountMinor: amount,
+            startDate: day(start),
+            endDate: day(end),
+          ),
+        );
+  }
+
+  Future<int> spent(Budget b) async {
+    final row = await db
+        .customSelect(
+          'SELECT COALESCE(SUM(CASE WHEN t.type=\'refund\' THEN -tc.amount_minor ELSE tc.amount_minor END),0) AS total FROM transaction_categories tc JOIN transactions t ON t.id=tc.transaction_id JOIN categories c ON c.id=tc.category_id WHERE t.deleted_at IS NULL AND t.type IN (\'expense\',\'refund\') AND t.original_currency_code=? AND t.transaction_date BETWEEN ? AND ? AND (c.id=? OR c.parent_id=?)',
+          variables: [
+            Variable.withString(b.currencyCode),
+            Variable.withString(b.startDate),
+            Variable.withString(b.endDate),
+            Variable.withString(b.categoryId),
+            Variable.withString(b.categoryId),
+          ],
+          readsFrom: {db.transactions, db.transactionCategories, db.categories},
+        )
+        .getSingle();
+    return row.read<int>('total');
+  }
+
+  Future<void> addGoal(
+    String name,
+    String currency,
+    int amount,
+    DateTime deadline,
+  ) async {
+    positive(amount);
+    if (name.trim().isEmpty) {
+      throw ArgumentError('Név szükséges.');
+    }
+    await db
+        .into(db.savingsGoals)
+        .insert(
+          SavingsGoalsCompanion.insert(
+            id: id(),
+            name: name.trim(),
+            currencyCode: currency,
+            targetMinor: amount,
+            deadline: day(deadline),
+          ),
+        );
+  }
+
+  Future<void> allocate(String goal, String account, int amount) =>
+      db.transaction(() async {
+        if (amount == 0) {
+          throw ArgumentError('Nem nulla összeg szükséges.');
+        }
+        final g = await (db.select(
+          db.savingsGoals,
+        )..where((g) => g.id.equals(goal))).getSingle();
+        final a = (await LocalAccountRepository(
+          db,
+        ).watch().first).firstWhere((a) => a.id == account);
+        if (a.type == 'credit' || a.currency != g.currencyCode) {
+          throw StateError('Nem megfelelő számla.');
+        }
+        final all = await (db.select(
+          db.goalAllocations,
+        )..where((a) => a.accountId.equals(account))).get();
+        final reserved = all.fold<int>(0, (s, a) => s + a.amountMinor);
+        final current = all
+            .where((a) => a.goalId == goal)
+            .fold<int>(0, (s, a) => s + a.amountMinor);
+        if ((amount > 0 && amount > a.balance - reserved) ||
+            current + amount < 0) {
+          throw StateError('Nincs elegendő szabad összeg.');
+        }
+        await db
+            .into(db.goalAllocations)
+            .insert(
+              GoalAllocationsCompanion.insert(
+                id: id(),
+                goalId: goal,
+                accountId: account,
+                amountMinor: amount,
+              ),
+            );
+      });
+}

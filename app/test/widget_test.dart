@@ -5,12 +5,16 @@ import 'package:budgiet/features/accounts/domain/account.dart';
 import 'package:budgiet/app/app.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:drift/native.dart';
 
 void main() {
   testWidgets('Budgiet starts and navigates between sections', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          databaseProvider.overrideWithValue(db),
           transactionsProvider.overrideWith(
             (ref) => Stream.value(<Transaction>[]),
           ),
@@ -40,9 +44,12 @@ void main() {
     expect(find.text('A beállítások fejlesztés alatt állnak.'), findsOneWidget);
   });
   testWidgets('Quick entry opens transaction screen', (tester) async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          databaseProvider.overrideWithValue(db),
           transactionsProvider.overrideWith(
             (ref) => Stream.value(<Transaction>[]),
           ),

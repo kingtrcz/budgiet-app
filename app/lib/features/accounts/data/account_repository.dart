@@ -95,6 +95,16 @@ class LocalAccountRepository implements AccountRepository {
     if (balance.read<int>('balance') != 0) {
       throw StateError('Csak nulla egyenlegű számla archiválható.');
     }
+    final rules = await (db.select(
+      db.recurringRules,
+    )..where((r) => r.accountId.equals(id) & r.active.equals(true))).get();
+    final allocations = await (db.select(
+      db.goalAllocations,
+    )..where((a) => a.accountId.equals(id))).get();
+    if (rules.isNotEmpty ||
+        allocations.fold<int>(0, (sum, a) => sum + a.amountMinor) != 0) {
+      throw StateError('Aktív tervezési kapcsolat miatt nem archiválható.');
+    }
     final now = clock.now().millisecondsSinceEpoch;
     await (db.update(db.accounts)..where((t) => t.id.equals(id))).write(
       AccountsCompanion(archivedAt: Value(now), updatedAt: Value(now)),

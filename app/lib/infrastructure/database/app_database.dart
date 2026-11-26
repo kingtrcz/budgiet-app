@@ -82,6 +82,69 @@ class TransactionRevisions extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+class RecurringRules extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get accountId => text().references(Accounts, #id)();
+  TextColumn get categoryId => text().references(Categories, #id)();
+  TextColumn get type => text()();
+  IntColumn get amountMinor => integer()();
+  TextColumn get startDate => text()();
+  TextColumn get frequency => text()();
+  BoolColumn get active => boolean()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class RecurringOccurrences extends Table {
+  TextColumn get id => text()();
+  TextColumn get ruleId => text().references(RecurringRules, #id)();
+  TextColumn get dueDate => text()();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class RecurringPayments extends Table {
+  TextColumn get id => text()();
+  TextColumn get occurrenceId => text().references(RecurringOccurrences, #id)();
+  TextColumn get transactionId => text().references(Transactions, #id)();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class Budgets extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get categoryId => text().references(Categories, #id)();
+  TextColumn get currencyCode => text()();
+  IntColumn get amountMinor => integer()();
+  TextColumn get startDate => text()();
+  TextColumn get endDate => text()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class SavingsGoals extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get currencyCode => text()();
+  IntColumn get targetMinor => integer()();
+  TextColumn get deadline => text()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+class GoalAllocations extends Table {
+  TextColumn get id => text()();
+  TextColumn get goalId => text().references(SavingsGoals, #id)();
+  TextColumn get accountId => text().references(Accounts, #id)();
+  IntColumn get amountMinor => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Currencies,
@@ -91,6 +154,12 @@ class TransactionRevisions extends Table {
     TransactionEntries,
     TransactionCategories,
     TransactionRevisions,
+    RecurringRules,
+    RecurringOccurrences,
+    RecurringPayments,
+    Budgets,
+    SavingsGoals,
+    GoalAllocations,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -118,7 +187,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -152,6 +221,16 @@ class AppDatabase extends _$AppDatabase {
             await m.addColumn(transactions, transactions.refundOf);
           }
           await m.createTable(transactionRevisions);
+        });
+      }
+      if (from < 4) {
+        await transaction(() async {
+          await m.createTable(recurringRules);
+          await m.createTable(recurringOccurrences);
+          await m.createTable(recurringPayments);
+          await m.createTable(budgets);
+          await m.createTable(savingsGoals);
+          await m.createTable(goalAllocations);
         });
       }
     },
