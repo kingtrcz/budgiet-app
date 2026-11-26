@@ -11,6 +11,7 @@ const types = {
   'income': 'Bevétel',
   'expense': 'Kiadás',
   'transfer': 'Átvezetés',
+  'refund': 'Visszatérítés',
 };
 
 class TransactionsScreen extends ConsumerWidget {
@@ -68,7 +69,16 @@ class TransactionsScreen extends ConsumerWidget {
                             return;
                           }
                           final repo = ref.read(transactionRepositoryProvider);
-                          await repo.setDeleted(t.id, true);
+                          try {
+                            await repo.setDeleted(t.id, true);
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(e.toString())),
+                              );
+                            }
+                            return;
+                          }
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -117,22 +127,148 @@ class TransactionsScreen extends ConsumerWidget {
                                     if (value == 'delete') {
                                       await remove();
                                     }
+                                    if (value == 'refund') {
+                                      if (!context.mounted) return;
+
+                                      final controller =
+                                          TextEditingController();
+                                      final result = await showDialog<String>(
+                                        context: context,
+                                        builder: (c) => AlertDialog(
+                                          title: const Text('Visszatérítés'),
+                                          content: TextField(
+                                            controller: controller,
+                                            decoration: const InputDecoration(
+                                              labelText: 'Összeg',
+                                            ),
+                                          ),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(c),
+                                              child: const Text('Mégse'),
+                                            ),
+                                            TextButton(
+                                              onPressed: () => Navigator.pop(
+                                                c,
+                                                controller.text,
+                                              ),
+                                              child: const Text('Mentés'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      controller.dispose();
+                                      if (result == null || !context.mounted) {
+                                        return;
+                                      }
+                                      try {
+                                        final repo = ref.read(
+                                          transactionRepositoryProvider,
+                                        );
+                                        final db = repo.db;
+                                        final entries = await db
+                                            .select(db.transactionEntries)
+                                            .get();
+                                        final source = entries.firstWhere(
+                                          (e) => e.transactionId == t.id,
+                                        );
+                                        await repo.save(
+                                          type: 'refund',
+                                          accountId: source.accountId,
+                                          refundOf: t.id,
+                                          amount: Money.parse(
+                                            result,
+                                            t.originalCurrencyCode,
+                                          ),
+                                          description:
+                                              'Visszatérítés: ${t.description}',
+                                          date: DateTime.now()
+                                              .toIso8601String()
+                                              .substring(0, 10),
+                                        );
+                                      } catch (e) {
+                                        if (context.mounted) {
+                                          ScaffoldMessenger.of(context)
+                                              .showSnackBar(
+                                                SnackBar(
+                                                  content: Text(e.toString()),
+                                                ),
+                                              );
+                                        }
+                                      }
+                                    }
+                                    if (value == 'history') {
+                                      final db = ref.read(databaseProvider);
+                                      final revisions =
+                                          (await db
+                                                  .select(
+                                                    db.transactionRevisions,
+                                                  )
+                                                  .get())
+                                              .where(
+                                                (r) => r.transactionId == t.id,
+                                              )
+                                              .toList();
+                                      if (context.mounted) {
+                                        await showDialog<void>(
+                                          context: context,
+                                          builder: (c) => AlertDialog(
+                                            title: const Text(
+                                              'Módosítási előzmények',
+                                            ),
+                                            content: SingleChildScrollView(
+                                              child: Text(
+                                                revisions.isEmpty
+                                                    ? 'Nincs előzmény.'
+                                                    : revisions
+                                                          .map(
+                                                            (r) =>
+                                                                '${DateTime.fromMillisecondsSinceEpoch(r.createdAt)}\n${r.snapshot}',
+                                                          )
+                                                          .join('\n\n'),
+                                              ),
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(c),
+                                                child: const Text('Bezárás'),
+                                              ),
+                                            ],
+                                          ),
+                                        );
+                                      }
+                                    }
                                   },
-                                  itemBuilder: (_) => const [
-                                    PopupMenuItem(
-                                      value: 'edit',
-                                      child: Text('Szerkesztés'),
-                                    ),
-                                    PopupMenuItem(
+                                  itemBuilder: (_) => [
+                                    if (t.type != 'refund')
+                                      const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Szerkesztés'),
+                                      ),
+                                    const PopupMenuItem(
                                       value: 'delete',
                                       child: Text('Törlés'),
+                                    ),
+                                    if (t.type == 'expense')
+                                      const PopupMenuItem(
+                                        value: 'refund',
+                                        child: Text('Visszatérítés'),
+                                      ),
+                                    const PopupMenuItem(
+                                      value: 'history',
+                                      child: Text('Előzmények'),
                                     ),
                                   ],
                                 ),
                               ],
                             ),
-                            onTap: () =>
-                                context.push('/transactions/new', extra: t),
+                            onTap: t.type == 'refund'
+                                ? null
+                                : () => context.push(
+                                    '/transactions/new',
+                                    extra: t,
+                                  ),
                             onLongPress: remove,
                           ),
                         );
@@ -255,6 +391,8 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   final description = TextEditingController();
   final amount = TextEditingController();
   final received = TextEditingController();
+  final splitAmount = TextEditingController();
+  String? secondCategory;
   String type = 'expense';
   String? account, target, category, error;
   bool busy = false;
@@ -305,7 +443,15 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
             );
           }
         } else {
-          category = cats.firstWhere((e) => e.transactionId == t.id).categoryId;
+          final ownCats = cats.where((e) => e.transactionId == t.id).toList();
+          category = ownCats.first.categoryId;
+          if (ownCats.length > 1) {
+            secondCategory = ownCats[1].categoryId;
+            splitAmount.text = Money.format(
+              ownCats[1].amountMinor,
+              t.originalCurrencyCode,
+            );
+          }
         }
         ready = true;
       });
@@ -321,6 +467,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
     description.dispose();
     amount.dispose();
     received.dispose();
+    splitAmount.dispose();
     super.dispose();
   }
 
@@ -359,6 +506,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                   value: type,
                   isExpanded: true,
                   items: types.entries
+                      .where((e) => e.key != 'refund')
                       .map(
                         (e) => DropdownMenuItem(
                           value: e.key,
@@ -371,6 +519,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                       : (v) => setState(() {
                           type = v!;
                           category = null;
+                          secondCategory = null;
                           target = null;
                         }),
                 ),
@@ -431,6 +580,42 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         ? null
                         : (v) => setState(() => category = v),
                   ),
+                if (type == 'expense') ...[
+                  DropdownButton<String>(
+                    value:
+                        choices.any(
+                          (c) => c.id == secondCategory && c.id != category,
+                        )
+                        ? secondCategory
+                        : null,
+                    isExpanded: true,
+                    hint: const Text('Második kategória (opcionális)'),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: null,
+                        child: Text('Nincs'),
+                      ),
+                      ...choices
+                          .where((c) => c.id != category)
+                          .map(
+                            (c) => DropdownMenuItem(
+                              value: c.id,
+                              child: Text(c.name),
+                            ),
+                          ),
+                    ],
+                    onChanged: busy
+                        ? null
+                        : (v) => setState(() => secondCategory = v),
+                  ),
+                  if (secondCategory != null)
+                    TextField(
+                      controller: splitAmount,
+                      decoration: const InputDecoration(
+                        labelText: 'Második kategória összege',
+                      ),
+                    ),
+                ],
                 TextField(
                   controller: description,
                   decoration: const InputDecoration(labelText: 'Megnevezés'),
@@ -488,6 +673,57 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                             error = null;
                           });
                           try {
+                            final total = Money.parse(
+                              amount.text,
+                              selected.currency,
+                            );
+                            if (type != 'income' &&
+                                widget.existing == null &&
+                                selected.balance - total < 0) {
+                              final proceed = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('Negatív egyenleg'),
+                                  content: const Text(
+                                    'A tranzakció után negatív lesz az egyenleg. Folytatod?',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, false),
+                                      child: const Text('Mégse'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: const Text('Folytatás'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (!mounted) {
+                                return;
+                              }
+                              if (proceed != true) {
+                                setState(() => busy = false);
+                                return;
+                              }
+                            }
+                            Map<String, int>? splits;
+                            if (type == 'expense' && secondCategory != null) {
+                              if (category == null ||
+                                  category == secondCategory) {
+                                throw StateError(
+                                  'Két külön kategóriát válassz.',
+                                );
+                              }
+                              final part = Money.parse(
+                                splitAmount.text,
+                                selected.currency,
+                              );
+                              splits = {
+                                category!: total - part,
+                                secondCategory!: part,
+                              };
+                            }
                             await ref
                                 .read(transactionRepositoryProvider)
                                 .save(
@@ -502,6 +738,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                                         )
                                       : null,
                                   categoryId: category,
+                                  splits: splits,
                                   amount: Money.parse(
                                     amount.text,
                                     selected.currency,

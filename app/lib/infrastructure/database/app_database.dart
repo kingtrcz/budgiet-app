@@ -49,6 +49,8 @@ class Transactions extends Table {
   TextColumn get originalCurrencyCode => text().references(Currencies, #code)();
   IntColumn get createdAt => integer()();
   IntColumn get updatedAt => integer()();
+  TextColumn get exchangeRate => text().nullable()();
+  TextColumn get refundOf => text().nullable().references(Transactions, #id)();
   IntColumn get deletedAt => integer().nullable()();
   @override
   Set<Column> get primaryKey => {id};
@@ -71,6 +73,15 @@ class TransactionCategories extends Table {
   Set<Column> get primaryKey => {transactionId, categoryId};
 }
 
+class TransactionRevisions extends Table {
+  TextColumn get id => text()();
+  TextColumn get transactionId => text().references(Transactions, #id)();
+  TextColumn get snapshot => text()();
+  IntColumn get createdAt => integer()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DriftDatabase(
   tables: [
     Currencies,
@@ -79,6 +90,7 @@ class TransactionCategories extends Table {
     Transactions,
     TransactionEntries,
     TransactionCategories,
+    TransactionRevisions,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -106,7 +118,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) async {
@@ -131,6 +143,15 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(transactionEntries);
           await m.createTable(transactionCategories);
           await seedCategories();
+        });
+      }
+      if (from < 3) {
+        await transaction(() async {
+          if (from >= 2) {
+            await m.addColumn(transactions, transactions.exchangeRate);
+            await m.addColumn(transactions, transactions.refundOf);
+          }
+          await m.createTable(transactionRevisions);
         });
       }
     },

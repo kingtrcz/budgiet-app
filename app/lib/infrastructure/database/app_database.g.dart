@@ -1492,6 +1492,31 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _exchangeRateMeta = const VerificationMeta(
+    'exchangeRate',
+  );
+  @override
+  late final GeneratedColumn<String> exchangeRate = GeneratedColumn<String>(
+    'exchange_rate',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _refundOfMeta = const VerificationMeta(
+    'refundOf',
+  );
+  @override
+  late final GeneratedColumn<String> refundOf = GeneratedColumn<String>(
+    'refund_of',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id)',
+    ),
+  );
   static const VerificationMeta _deletedAtMeta = const VerificationMeta(
     'deletedAt',
   );
@@ -1513,6 +1538,8 @@ class $TransactionsTable extends Transactions
     originalCurrencyCode,
     createdAt,
     updatedAt,
+    exchangeRate,
+    refundOf,
     deletedAt,
   ];
   @override
@@ -1600,6 +1627,21 @@ class $TransactionsTable extends Transactions
     } else if (isInserting) {
       context.missing(_updatedAtMeta);
     }
+    if (data.containsKey('exchange_rate')) {
+      context.handle(
+        _exchangeRateMeta,
+        exchangeRate.isAcceptableOrUnknown(
+          data['exchange_rate']!,
+          _exchangeRateMeta,
+        ),
+      );
+    }
+    if (data.containsKey('refund_of')) {
+      context.handle(
+        _refundOfMeta,
+        refundOf.isAcceptableOrUnknown(data['refund_of']!, _refundOfMeta),
+      );
+    }
     if (data.containsKey('deleted_at')) {
       context.handle(
         _deletedAtMeta,
@@ -1647,6 +1689,14 @@ class $TransactionsTable extends Transactions
         DriftSqlType.int,
         data['${effectivePrefix}updated_at'],
       )!,
+      exchangeRate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}exchange_rate'],
+      ),
+      refundOf: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}refund_of'],
+      ),
       deletedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}deleted_at'],
@@ -1669,6 +1719,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   final String originalCurrencyCode;
   final int createdAt;
   final int updatedAt;
+  final String? exchangeRate;
+  final String? refundOf;
   final int? deletedAt;
   const Transaction({
     required this.id,
@@ -1679,6 +1731,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     required this.originalCurrencyCode,
     required this.createdAt,
     required this.updatedAt,
+    this.exchangeRate,
+    this.refundOf,
     this.deletedAt,
   });
   @override
@@ -1692,6 +1746,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     map['original_currency_code'] = Variable<String>(originalCurrencyCode);
     map['created_at'] = Variable<int>(createdAt);
     map['updated_at'] = Variable<int>(updatedAt);
+    if (!nullToAbsent || exchangeRate != null) {
+      map['exchange_rate'] = Variable<String>(exchangeRate);
+    }
+    if (!nullToAbsent || refundOf != null) {
+      map['refund_of'] = Variable<String>(refundOf);
+    }
     if (!nullToAbsent || deletedAt != null) {
       map['deleted_at'] = Variable<int>(deletedAt);
     }
@@ -1708,6 +1768,12 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       originalCurrencyCode: Value(originalCurrencyCode),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
+      exchangeRate: exchangeRate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exchangeRate),
+      refundOf: refundOf == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refundOf),
       deletedAt: deletedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(deletedAt),
@@ -1732,6 +1798,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       ),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
+      exchangeRate: serializer.fromJson<String?>(json['exchangeRate']),
+      refundOf: serializer.fromJson<String?>(json['refundOf']),
       deletedAt: serializer.fromJson<int?>(json['deletedAt']),
     );
   }
@@ -1747,6 +1815,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'originalCurrencyCode': serializer.toJson<String>(originalCurrencyCode),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
+      'exchangeRate': serializer.toJson<String?>(exchangeRate),
+      'refundOf': serializer.toJson<String?>(refundOf),
       'deletedAt': serializer.toJson<int?>(deletedAt),
     };
   }
@@ -1760,6 +1830,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     String? originalCurrencyCode,
     int? createdAt,
     int? updatedAt,
+    Value<String?> exchangeRate = const Value.absent(),
+    Value<String?> refundOf = const Value.absent(),
     Value<int?> deletedAt = const Value.absent(),
   }) => Transaction(
     id: id ?? this.id,
@@ -1770,6 +1842,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     originalCurrencyCode: originalCurrencyCode ?? this.originalCurrencyCode,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
+    exchangeRate: exchangeRate.present ? exchangeRate.value : this.exchangeRate,
+    refundOf: refundOf.present ? refundOf.value : this.refundOf,
     deletedAt: deletedAt.present ? deletedAt.value : this.deletedAt,
   );
   Transaction copyWithCompanion(TransactionsCompanion data) {
@@ -1790,6 +1864,10 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           : this.originalCurrencyCode,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      exchangeRate: data.exchangeRate.present
+          ? data.exchangeRate.value
+          : this.exchangeRate,
+      refundOf: data.refundOf.present ? data.refundOf.value : this.refundOf,
       deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
     );
   }
@@ -1805,6 +1883,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('originalCurrencyCode: $originalCurrencyCode, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('exchangeRate: $exchangeRate, ')
+          ..write('refundOf: $refundOf, ')
           ..write('deletedAt: $deletedAt')
           ..write(')'))
         .toString();
@@ -1820,6 +1900,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     originalCurrencyCode,
     createdAt,
     updatedAt,
+    exchangeRate,
+    refundOf,
     deletedAt,
   );
   @override
@@ -1834,6 +1916,8 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.originalCurrencyCode == this.originalCurrencyCode &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
+          other.exchangeRate == this.exchangeRate &&
+          other.refundOf == this.refundOf &&
           other.deletedAt == this.deletedAt);
 }
 
@@ -1846,6 +1930,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<String> originalCurrencyCode;
   final Value<int> createdAt;
   final Value<int> updatedAt;
+  final Value<String?> exchangeRate;
+  final Value<String?> refundOf;
   final Value<int?> deletedAt;
   final Value<int> rowid;
   const TransactionsCompanion({
@@ -1857,6 +1943,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.originalCurrencyCode = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
+    this.exchangeRate = const Value.absent(),
+    this.refundOf = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1869,6 +1957,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     required String originalCurrencyCode,
     required int createdAt,
     required int updatedAt,
+    this.exchangeRate = const Value.absent(),
+    this.refundOf = const Value.absent(),
     this.deletedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -1888,6 +1978,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<String>? originalCurrencyCode,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
+    Expression<String>? exchangeRate,
+    Expression<String>? refundOf,
     Expression<int>? deletedAt,
     Expression<int>? rowid,
   }) {
@@ -1902,6 +1994,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
         'original_currency_code': originalCurrencyCode,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
+      if (exchangeRate != null) 'exchange_rate': exchangeRate,
+      if (refundOf != null) 'refund_of': refundOf,
       if (deletedAt != null) 'deleted_at': deletedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1916,6 +2010,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<String>? originalCurrencyCode,
     Value<int>? createdAt,
     Value<int>? updatedAt,
+    Value<String?>? exchangeRate,
+    Value<String?>? refundOf,
     Value<int?>? deletedAt,
     Value<int>? rowid,
   }) {
@@ -1928,6 +2024,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       originalCurrencyCode: originalCurrencyCode ?? this.originalCurrencyCode,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      exchangeRate: exchangeRate ?? this.exchangeRate,
+      refundOf: refundOf ?? this.refundOf,
       deletedAt: deletedAt ?? this.deletedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -1962,6 +2060,12 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (updatedAt.present) {
       map['updated_at'] = Variable<int>(updatedAt.value);
     }
+    if (exchangeRate.present) {
+      map['exchange_rate'] = Variable<String>(exchangeRate.value);
+    }
+    if (refundOf.present) {
+      map['refund_of'] = Variable<String>(refundOf.value);
+    }
     if (deletedAt.present) {
       map['deleted_at'] = Variable<int>(deletedAt.value);
     }
@@ -1982,6 +2086,8 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('originalCurrencyCode: $originalCurrencyCode, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('exchangeRate: $exchangeRate, ')
+          ..write('refundOf: $refundOf, ')
           ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -2614,6 +2720,331 @@ class TransactionCategoriesCompanion
   }
 }
 
+class $TransactionRevisionsTable extends TransactionRevisions
+    with TableInfo<$TransactionRevisionsTable, TransactionRevision> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TransactionRevisionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _transactionIdMeta = const VerificationMeta(
+    'transactionId',
+  );
+  @override
+  late final GeneratedColumn<String> transactionId = GeneratedColumn<String>(
+    'transaction_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES transactions (id)',
+    ),
+  );
+  static const VerificationMeta _snapshotMeta = const VerificationMeta(
+    'snapshot',
+  );
+  @override
+  late final GeneratedColumn<String> snapshot = GeneratedColumn<String>(
+    'snapshot',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<int> createdAt = GeneratedColumn<int>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    transactionId,
+    snapshot,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'transaction_revisions';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TransactionRevision> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('transaction_id')) {
+      context.handle(
+        _transactionIdMeta,
+        transactionId.isAcceptableOrUnknown(
+          data['transaction_id']!,
+          _transactionIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_transactionIdMeta);
+    }
+    if (data.containsKey('snapshot')) {
+      context.handle(
+        _snapshotMeta,
+        snapshot.isAcceptableOrUnknown(data['snapshot']!, _snapshotMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_snapshotMeta);
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TransactionRevision map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TransactionRevision(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      transactionId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}transaction_id'],
+      )!,
+      snapshot: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}snapshot'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $TransactionRevisionsTable createAlias(String alias) {
+    return $TransactionRevisionsTable(attachedDatabase, alias);
+  }
+}
+
+class TransactionRevision extends DataClass
+    implements Insertable<TransactionRevision> {
+  final String id;
+  final String transactionId;
+  final String snapshot;
+  final int createdAt;
+  const TransactionRevision({
+    required this.id,
+    required this.transactionId,
+    required this.snapshot,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['transaction_id'] = Variable<String>(transactionId);
+    map['snapshot'] = Variable<String>(snapshot);
+    map['created_at'] = Variable<int>(createdAt);
+    return map;
+  }
+
+  TransactionRevisionsCompanion toCompanion(bool nullToAbsent) {
+    return TransactionRevisionsCompanion(
+      id: Value(id),
+      transactionId: Value(transactionId),
+      snapshot: Value(snapshot),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory TransactionRevision.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TransactionRevision(
+      id: serializer.fromJson<String>(json['id']),
+      transactionId: serializer.fromJson<String>(json['transactionId']),
+      snapshot: serializer.fromJson<String>(json['snapshot']),
+      createdAt: serializer.fromJson<int>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'transactionId': serializer.toJson<String>(transactionId),
+      'snapshot': serializer.toJson<String>(snapshot),
+      'createdAt': serializer.toJson<int>(createdAt),
+    };
+  }
+
+  TransactionRevision copyWith({
+    String? id,
+    String? transactionId,
+    String? snapshot,
+    int? createdAt,
+  }) => TransactionRevision(
+    id: id ?? this.id,
+    transactionId: transactionId ?? this.transactionId,
+    snapshot: snapshot ?? this.snapshot,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  TransactionRevision copyWithCompanion(TransactionRevisionsCompanion data) {
+    return TransactionRevision(
+      id: data.id.present ? data.id.value : this.id,
+      transactionId: data.transactionId.present
+          ? data.transactionId.value
+          : this.transactionId,
+      snapshot: data.snapshot.present ? data.snapshot.value : this.snapshot,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionRevision(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, transactionId, snapshot, createdAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TransactionRevision &&
+          other.id == this.id &&
+          other.transactionId == this.transactionId &&
+          other.snapshot == this.snapshot &&
+          other.createdAt == this.createdAt);
+}
+
+class TransactionRevisionsCompanion
+    extends UpdateCompanion<TransactionRevision> {
+  final Value<String> id;
+  final Value<String> transactionId;
+  final Value<String> snapshot;
+  final Value<int> createdAt;
+  final Value<int> rowid;
+  const TransactionRevisionsCompanion({
+    this.id = const Value.absent(),
+    this.transactionId = const Value.absent(),
+    this.snapshot = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TransactionRevisionsCompanion.insert({
+    required String id,
+    required String transactionId,
+    required String snapshot,
+    required int createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       transactionId = Value(transactionId),
+       snapshot = Value(snapshot),
+       createdAt = Value(createdAt);
+  static Insertable<TransactionRevision> custom({
+    Expression<String>? id,
+    Expression<String>? transactionId,
+    Expression<String>? snapshot,
+    Expression<int>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (transactionId != null) 'transaction_id': transactionId,
+      if (snapshot != null) 'snapshot': snapshot,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TransactionRevisionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? transactionId,
+    Value<String>? snapshot,
+    Value<int>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return TransactionRevisionsCompanion(
+      id: id ?? this.id,
+      transactionId: transactionId ?? this.transactionId,
+      snapshot: snapshot ?? this.snapshot,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (transactionId.present) {
+      map['transaction_id'] = Variable<String>(transactionId.value);
+    }
+    if (snapshot.present) {
+      map['snapshot'] = Variable<String>(snapshot.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<int>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TransactionRevisionsCompanion(')
+          ..write('id: $id, ')
+          ..write('transactionId: $transactionId, ')
+          ..write('snapshot: $snapshot, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -2625,6 +3056,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       $TransactionEntriesTable(this);
   late final $TransactionCategoriesTable transactionCategories =
       $TransactionCategoriesTable(this);
+  late final $TransactionRevisionsTable transactionRevisions =
+      $TransactionRevisionsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -2636,6 +3069,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     transactions,
     transactionEntries,
     transactionCategories,
+    transactionRevisions,
   ];
 }
 
@@ -3994,6 +4428,8 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       required String originalCurrencyCode,
       required int createdAt,
       required int updatedAt,
+      Value<String?> exchangeRate,
+      Value<String?> refundOf,
       Value<int?> deletedAt,
       Value<int> rowid,
     });
@@ -4007,6 +4443,8 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<String> originalCurrencyCode,
       Value<int> createdAt,
       Value<int> updatedAt,
+      Value<String?> exchangeRate,
+      Value<String?> refundOf,
       Value<int?> deletedAt,
       Value<int> rowid,
     });
@@ -4029,6 +4467,23 @@ final class $$TransactionsTableReferences
     final item = $_typedResult.readTableOrNull(
       _originalCurrencyCodeTable($_db),
     );
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+
+  static $TransactionsTable _refundOfTable(_$AppDatabase db) =>
+      db.transactions.createAlias('transactions__refund_of__transactions__id');
+
+  $$TransactionsTableProcessedTableManager? get refundOf {
+    final $_column = $_itemColumn<String>('refund_of');
+    if ($_column == null) return null;
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_refundOfTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: [item]),
@@ -4080,6 +4535,31 @@ final class $$TransactionsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<
+    $TransactionRevisionsTable,
+    List<TransactionRevision>
+  >
+  _transactionRevisionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(
+        db.transactionRevisions,
+        aliasName: 'transactions__id__transaction_revisions__transaction_id',
+      );
+
+  $$TransactionRevisionsTableProcessedTableManager
+  get transactionRevisionsRefs {
+    final manager = $$TransactionRevisionsTableTableManager(
+      $_db,
+      $_db.transactionRevisions,
+    ).filter((f) => f.transactionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _transactionRevisionsRefsTable($_db),
+    );
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$TransactionsTableFilterComposer
@@ -4126,6 +4606,11 @@ class $$TransactionsTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get exchangeRate => $composableBuilder(
+    column: $table.exchangeRate,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<int> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
     builder: (column) => ColumnFilters(column),
@@ -4145,6 +4630,29 @@ class $$TransactionsTableFilterComposer
           }) => $$CurrenciesTableFilterComposer(
             $db: $db,
             $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableFilterComposer get refundOf {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.refundOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4204,6 +4712,31 @@ class $$TransactionsTableFilterComposer
         );
     return f(composer);
   }
+
+  Expression<bool> transactionRevisionsRefs(
+    Expression<bool> Function($$TransactionRevisionsTableFilterComposer f) f,
+  ) {
+    final $$TransactionRevisionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.transactionRevisions,
+      getReferencedColumn: (t) => t.transactionId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionRevisionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactionRevisions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$TransactionsTableOrderingComposer
@@ -4250,6 +4783,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get exchangeRate => $composableBuilder(
+    column: $table.exchangeRate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get deletedAt => $composableBuilder(
     column: $table.deletedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4269,6 +4807,29 @@ class $$TransactionsTableOrderingComposer
           }) => $$CurrenciesTableOrderingComposer(
             $db: $db,
             $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableOrderingComposer get refundOf {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.refundOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4315,6 +4876,11 @@ class $$TransactionsTableAnnotationComposer
   GeneratedColumn<int> get updatedAt =>
       $composableBuilder(column: $table.updatedAt, builder: (column) => column);
 
+  GeneratedColumn<String> get exchangeRate => $composableBuilder(
+    column: $table.exchangeRate,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<int> get deletedAt =>
       $composableBuilder(column: $table.deletedAt, builder: (column) => column);
 
@@ -4332,6 +4898,29 @@ class $$TransactionsTableAnnotationComposer
           }) => $$CurrenciesTableAnnotationComposer(
             $db: $db,
             $table: $db.currencies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TransactionsTableAnnotationComposer get refundOf {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.refundOf,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -4392,6 +4981,32 @@ class $$TransactionsTableAnnotationComposer
         );
     return f(composer);
   }
+
+  Expression<T> transactionRevisionsRefs<T extends Object>(
+    Expression<T> Function($$TransactionRevisionsTableAnnotationComposer a) f,
+  ) {
+    final $$TransactionRevisionsTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.transactionRevisions,
+          getReferencedColumn: (t) => t.transactionId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$TransactionRevisionsTableAnnotationComposer(
+                $db: $db,
+                $table: $db.transactionRevisions,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$TransactionsTableTableManager
@@ -4409,8 +5024,10 @@ class $$TransactionsTableTableManager
           Transaction,
           PrefetchHooks Function({
             bool originalCurrencyCode,
+            bool refundOf,
             bool transactionEntriesRefs,
             bool transactionCategoriesRefs,
+            bool transactionRevisionsRefs,
           })
         > {
   $$TransactionsTableTableManager(_$AppDatabase db, $TransactionsTable table)
@@ -4434,6 +5051,8 @@ class $$TransactionsTableTableManager
                 Value<String> originalCurrencyCode = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
+                Value<String?> exchangeRate = const Value.absent(),
+                Value<String?> refundOf = const Value.absent(),
                 Value<int?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TransactionsCompanion(
@@ -4445,6 +5064,8 @@ class $$TransactionsTableTableManager
                 originalCurrencyCode: originalCurrencyCode,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                exchangeRate: exchangeRate,
+                refundOf: refundOf,
                 deletedAt: deletedAt,
                 rowid: rowid,
               ),
@@ -4458,6 +5079,8 @@ class $$TransactionsTableTableManager
                 required String originalCurrencyCode,
                 required int createdAt,
                 required int updatedAt,
+                Value<String?> exchangeRate = const Value.absent(),
+                Value<String?> refundOf = const Value.absent(),
                 Value<int?> deletedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TransactionsCompanion.insert(
@@ -4469,6 +5092,8 @@ class $$TransactionsTableTableManager
                 originalCurrencyCode: originalCurrencyCode,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
+                exchangeRate: exchangeRate,
+                refundOf: refundOf,
                 deletedAt: deletedAt,
                 rowid: rowid,
               ),
@@ -4483,14 +5108,17 @@ class $$TransactionsTableTableManager
           prefetchHooksCallback:
               ({
                 originalCurrencyCode = false,
+                refundOf = false,
                 transactionEntriesRefs = false,
                 transactionCategoriesRefs = false,
+                transactionRevisionsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (transactionEntriesRefs) db.transactionEntries,
                     if (transactionCategoriesRefs) db.transactionCategories,
+                    if (transactionRevisionsRefs) db.transactionRevisions,
                   ],
                   addJoins:
                       <
@@ -4517,6 +5145,17 @@ class $$TransactionsTableTableManager
                             referencedColumn: $$TransactionsTableReferences
                                 ._originalCurrencyCodeTable(db)
                                 .code,
+                          ) as T;
+                        }
+                        if (refundOf) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.refundOf,
+                            referencedTable: $$TransactionsTableReferences
+                                ._refundOfTable(db),
+                            referencedColumn: $$TransactionsTableReferences
+                                ._refundOfTable(db)
+                                .id,
                           ) as T;
                         }
 
@@ -4564,6 +5203,26 @@ class $$TransactionsTableTableManager
                           referencedColumn: 'transaction_id',
                           typedResults: items,
                         ),
+                      if (transactionRevisionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          Transaction,
+                          $TransactionsTable,
+                          TransactionRevision,
+                          $TransactionRevisionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$TransactionsTableReferences
+                              ._transactionRevisionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$TransactionsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).transactionRevisionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'transaction_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -4586,8 +5245,10 @@ typedef $$TransactionsTableProcessedTableManager =
       Transaction,
       PrefetchHooks Function({
         bool originalCurrencyCode,
+        bool refundOf,
         bool transactionEntriesRefs,
         bool transactionCategoriesRefs,
+        bool transactionRevisionsRefs,
       })
     >;
 typedef $$TransactionEntriesTableCreateCompanionBuilder =
@@ -5375,6 +6036,322 @@ typedef $$TransactionCategoriesTableProcessedTableManager =
       TransactionCategory,
       PrefetchHooks Function({bool transactionId, bool categoryId})
     >;
+typedef $$TransactionRevisionsTableCreateCompanionBuilder =
+    TransactionRevisionsCompanion Function({
+      required String id,
+      required String transactionId,
+      required String snapshot,
+      required int createdAt,
+      Value<int> rowid,
+    });
+typedef $$TransactionRevisionsTableUpdateCompanionBuilder =
+    TransactionRevisionsCompanion Function({
+      Value<String> id,
+      Value<String> transactionId,
+      Value<String> snapshot,
+      Value<int> createdAt,
+      Value<int> rowid,
+    });
+
+final class $$TransactionRevisionsTableReferences
+    extends
+        BaseReferences<
+          _$AppDatabase,
+          $TransactionRevisionsTable,
+          TransactionRevision
+        > {
+  $$TransactionRevisionsTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $TransactionsTable _transactionIdTable(_$AppDatabase db) => db
+      .transactions
+      .createAlias('transaction_revisions__transaction_id__transactions__id');
+
+  $$TransactionsTableProcessedTableManager get transactionId {
+    final $_column = $_itemColumn<String>('transaction_id')!;
+
+    final manager = $$TransactionsTableTableManager(
+      $_db,
+      $_db.transactions,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_transactionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TransactionRevisionsTableFilterComposer
+    extends Composer<_$AppDatabase, $TransactionRevisionsTable> {
+  $$TransactionRevisionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$TransactionsTableFilterComposer get transactionId {
+    final $$TransactionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableFilterComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionRevisionsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TransactionRevisionsTable> {
+  $$TransactionRevisionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get snapshot => $composableBuilder(
+    column: $table.snapshot,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$TransactionsTableOrderingComposer get transactionId {
+    final $$TransactionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionRevisionsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TransactionRevisionsTable> {
+  $$TransactionRevisionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get snapshot =>
+      $composableBuilder(column: $table.snapshot, builder: (column) => column);
+
+  GeneratedColumn<int> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  $$TransactionsTableAnnotationComposer get transactionId {
+    final $$TransactionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.transactionId,
+      referencedTable: $db.transactions,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TransactionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.transactions,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TransactionRevisionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TransactionRevisionsTable,
+          TransactionRevision,
+          $$TransactionRevisionsTableFilterComposer,
+          $$TransactionRevisionsTableOrderingComposer,
+          $$TransactionRevisionsTableAnnotationComposer,
+          $$TransactionRevisionsTableCreateCompanionBuilder,
+          $$TransactionRevisionsTableUpdateCompanionBuilder,
+          (TransactionRevision, $$TransactionRevisionsTableReferences),
+          TransactionRevision,
+          PrefetchHooks Function({bool transactionId})
+        > {
+  $$TransactionRevisionsTableTableManager(
+    _$AppDatabase db,
+    $TransactionRevisionsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TransactionRevisionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TransactionRevisionsTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$TransactionRevisionsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> transactionId = const Value.absent(),
+                Value<String> snapshot = const Value.absent(),
+                Value<int> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionRevisionsCompanion(
+                id: id,
+                transactionId: transactionId,
+                snapshot: snapshot,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String transactionId,
+                required String snapshot,
+                required int createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => TransactionRevisionsCompanion.insert(
+                id: id,
+                transactionId: transactionId,
+                snapshot: snapshot,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TransactionRevisionsTable, TransactionRevision>(
+                    table,
+                  ),
+                  $$TransactionRevisionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({transactionId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (transactionId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.transactionId,
+                        referencedTable: $$TransactionRevisionsTableReferences
+                            ._transactionIdTable(db),
+                        referencedColumn: $$TransactionRevisionsTableReferences
+                            ._transactionIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TransactionRevisionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TransactionRevisionsTable,
+      TransactionRevision,
+      $$TransactionRevisionsTableFilterComposer,
+      $$TransactionRevisionsTableOrderingComposer,
+      $$TransactionRevisionsTableAnnotationComposer,
+      $$TransactionRevisionsTableCreateCompanionBuilder,
+      $$TransactionRevisionsTableUpdateCompanionBuilder,
+      (TransactionRevision, $$TransactionRevisionsTableReferences),
+      TransactionRevision,
+      PrefetchHooks Function({bool transactionId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5391,4 +6368,6 @@ class $AppDatabaseManager {
       $$TransactionEntriesTableTableManager(_db, _db.transactionEntries);
   $$TransactionCategoriesTableTableManager get transactionCategories =>
       $$TransactionCategoriesTableTableManager(_db, _db.transactionCategories);
+  $$TransactionRevisionsTableTableManager get transactionRevisions =>
+      $$TransactionRevisionsTableTableManager(_db, _db.transactionRevisions);
 }

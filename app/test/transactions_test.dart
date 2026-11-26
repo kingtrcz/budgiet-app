@@ -127,4 +127,71 @@ void main() {
       throwsStateError,
     );
   });
+  test('Refund limits, splits and revision snapshots', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final accounts = LocalAccountRepository(db);
+    final repo = TransactionRepository(db);
+    await accounts.save(
+      const FinancialAccount(
+        id: 'a',
+        name: 'A',
+        type: 'bank',
+        currency: 'HUF',
+        balance: 100000,
+      ),
+    );
+    await repo.save(
+      type: 'expense',
+      accountId: 'a',
+      categoryId: 'food',
+      amount: 10000,
+      description: 'Expense',
+      date: '2026-11-26',
+    );
+    final original = (await repo.watch().first).single;
+    await repo.save(
+      type: 'refund',
+      accountId: 'a',
+      refundOf: original.id,
+      amount: 4000,
+      description: 'Refund',
+      date: '2026-11-26',
+    );
+    expect((await accounts.watch().first).single.balance, 94000);
+    await expectLater(
+      repo.save(
+        type: 'refund',
+        accountId: 'a',
+        refundOf: original.id,
+        amount: 7000,
+        description: 'Invalid',
+        date: '2026-11-26',
+      ),
+      throwsStateError,
+    );
+    await expectLater(repo.setDeleted(original.id, true), throwsStateError);
+    await repo.save(
+      type: 'expense',
+      accountId: 'a',
+      splits: {'food': 3000, 'housing': 2000},
+      amount: 5000,
+      description: 'Split',
+      date: '2026-11-26',
+    );
+    final split = (await repo.watch().first).firstWhere(
+      (t) => t.description == 'Split',
+    );
+    expect(
+      (await db.select(db.transactionCategories).get())
+          .where((c) => c.transactionId == split.id)
+          .length,
+      2,
+    );
+    await repo.setDeleted(split.id, true);
+    expect(
+      (await db.select(db.transactionRevisions).get()).single.transactionId,
+      split.id,
+    );
+  });
 }
