@@ -3,28 +3,42 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/money/money.dart';
+import '../../../../app/theme/app_theme.dart';
 import '../../../../infrastructure/database/app_database.dart';
 import '../../../accounts/presentation/providers/account_providers.dart';
 import '../providers/transaction_providers.dart';
+import '../../../planning/data/planning_repository.dart';
 
 const types = {
   'income': 'Bevétel',
   'expense': 'Kiadás',
   'transfer': 'Átvezetés',
   'refund': 'Visszatérítés',
+  'adjustment': 'Egyenlegkorrekció',
 };
 
-class TransactionsScreen extends ConsumerWidget {
+class TransactionsScreen extends ConsumerStatefulWidget {
   const TransactionsScreen({super.key});
   @override
-  Widget build(BuildContext context, WidgetRef ref) => Column(
+  ConsumerState<TransactionsScreen> createState() => _TransactionsScreenState();
+}
+
+class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
+  String query = '';
+  String? type, currencyFilter;
+  DateTimeRange? dateFilter;
+  @override
+  Widget build(BuildContext context) => Column(
     children: [
       Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           children: [
             const Expanded(
-              child: Text('Tranzakcióim', style: TextStyle(fontSize: 24)),
+              child: Text(
+                'Tranzakcióim',
+                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+              ),
             ),
             TextButton(
               onPressed: () => showDialog<void>(
@@ -33,159 +47,191 @@ class TransactionsScreen extends ConsumerWidget {
               ),
               child: const Text('Kategóriák'),
             ),
+            const SizedBox(width: 4),
+            IconButton.filled(
+              tooltip: 'Új tranzakció',
+              onPressed: () => context.push('/transactions/new'),
+              icon: const Icon(Icons.add),
+            ),
           ],
         ),
       ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: TextField(
+          onChanged: (value) => setState(() {
+            query = value.trim().toLowerCase();
+          }),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: 'Keresés a tranzakciók között',
+          ),
+        ),
+      ),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            for (final entry in <String?, String>{
+              null: 'Összes',
+              ...types,
+            }.entries)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: ChoiceChip(
+                  label: Text(entry.value),
+                  selected: type == entry.key,
+                  onSelected: (_) => setState(() {
+                    type = entry.key;
+                  }),
+                ),
+              ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+            Expanded(
+              child: DropdownButton<String>(
+                isExpanded: true,
+                value: currencyFilter,
+                hint: const Text('Minden pénznem'),
+                items: [
+                  const DropdownMenuItem<String>(
+                    value: null,
+                    child: Text('Minden pénznem'),
+                  ),
+                  for (final c in Money.currencies.keys)
+                    DropdownMenuItem(value: c, child: Text(c)),
+                ],
+                onChanged: (v) => setState(() => currencyFilter = v),
+              ),
+            ),
+            TextButton(
+              onPressed: () async {
+                final range = await showDateRangePicker(
+                  context: context,
+                  firstDate: DateTime(1900),
+                  lastDate: DateTime(2100),
+                  initialDateRange: dateFilter,
+                );
+                if (mounted && range != null) {
+                  setState(() => dateFilter = range);
+                }
+              },
+              child: Text(dateFilter == null ? 'Időszak' : 'Időszak beállítva'),
+            ),
+            if (dateFilter != null)
+              IconButton(
+                onPressed: () => setState(() => dateFilter = null),
+                icon: const Icon(Icons.clear),
+              ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 8),
       Expanded(
         child: ref
             .watch(transactionsProvider)
             .when(
               loading: () => const Center(child: CircularProgressIndicator()),
               error: (e, s) => const Center(child: Text('Betöltési hiba.')),
-              data: (rows) => rows.isEmpty
-                  ? const Center(child: Text('Még nincs tranzakció.'))
-                  : ListView.builder(
-                      itemCount: rows.length,
-                      itemBuilder: (context, i) {
-                        final t = rows[i];
-                        Future<void> remove() async {
-                          final yes = await showDialog<bool>(
-                            context: context,
-                            builder: (c) => AlertDialog(
-                              title: const Text('Törlöd a tranzakciót?'),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, false),
-                                  child: const Text('Mégse'),
-                                ),
-                                TextButton(
-                                  onPressed: () => Navigator.pop(c, true),
-                                  child: const Text('Törlés'),
-                                ),
-                              ],
+              data: (allRows) {
+                final rows = allRows
+                    .where(
+                      (t) =>
+                          (type == null || t.type == type) &&
+                          (currencyFilter == null ||
+                              t.originalCurrencyCode == currencyFilter) &&
+                          (dateFilter == null ||
+                              (t.transactionDate.compareTo(
+                                        dateFilter!.start
+                                            .toIso8601String()
+                                            .substring(0, 10),
+                                      ) >=
+                                      0 &&
+                                  t.transactionDate.compareTo(
+                                        dateFilter!.end
+                                            .toIso8601String()
+                                            .substring(0, 10),
+                                      ) <=
+                                      0)) &&
+                          (query.isEmpty ||
+                              '${t.description} ${t.transactionDate} ${t.originalCurrencyCode} ${types[t.type]}'
+                                  .toLowerCase()
+                                  .contains(query)),
+                    )
+                    .toList();
+                if (rows.isEmpty && allRows.isNotEmpty) {
+                  return const Center(
+                    child: Text('Nincs a keresésnek megfelelő tranzakció.'),
+                  );
+                }
+                return rows.isEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.receipt_long,
+                              size: 48,
+                              color: AppTheme.forest,
                             ),
-                          );
-                          if (yes != true || !context.mounted) {
-                            return;
-                          }
-                          final repo = ref.read(transactionRepositoryProvider);
-                          try {
-                            await repo.setDeleted(t.id, true);
-                          } catch (e) {
-                            if (context.mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(content: Text(e.toString())),
-                              );
-                            }
-                            return;
-                          }
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: const Text('Tranzakció törölve'),
-                                action: SnackBarAction(
-                                  label: 'Visszavonás',
-                                  onPressed: () async {
-                                    try {
-                                      await repo.setDeleted(t.id, false);
-                                    } catch (e) {
-                                      if (context.mounted) {
-                                        ScaffoldMessenger.of(
-                                          context,
-                                        ).showSnackBar(
-                                          SnackBar(content: Text(e.toString())),
-                                        );
-                                      }
-                                    }
-                                  },
-                                ),
+                            const SizedBox(height: 12),
+                            const Text('Még nincs tranzakció.'),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
+                        itemCount: rows.length,
+                        itemBuilder: (context, i) {
+                          final t = rows[i];
+                          Future<void> remove() async {
+                            final yes = await showDialog<bool>(
+                              context: context,
+                              builder: (c) => AlertDialog(
+                                title: const Text('Törlöd a tranzakciót?'),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c, false),
+                                    child: const Text('Mégse'),
+                                  ),
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(c, true),
+                                    child: const Text('Törlés'),
+                                  ),
+                                ],
                               ),
                             );
-                          }
-                        }
-
-                        return Card(
-                          child: ListTile(
-                            title: Text(t.description),
-                            subtitle: Text(
-                              '${types[t.type]} · ${t.transactionDate}',
-                            ),
-                            trailing: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  '${Money.format(t.originalAmountMinor, t.originalCurrencyCode)} ${t.originalCurrencyCode}',
-                                ),
-                                PopupMenuButton<String>(
-                                  onSelected: (value) async {
-                                    if (value == 'edit') {
-                                      context.push(
-                                        '/transactions/new',
-                                        extra: t,
-                                      );
-                                    }
-                                    if (value == 'delete') {
-                                      await remove();
-                                    }
-                                    if (value == 'refund') {
-                                      if (!context.mounted) return;
-
-                                      final controller =
-                                          TextEditingController();
-                                      final result = await showDialog<String>(
-                                        context: context,
-                                        builder: (c) => AlertDialog(
-                                          title: const Text('Visszatérítés'),
-                                          content: TextField(
-                                            controller: controller,
-                                            decoration: const InputDecoration(
-                                              labelText: 'Összeg',
-                                            ),
-                                          ),
-                                          actions: [
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(c),
-                                              child: const Text('Mégse'),
-                                            ),
-                                            TextButton(
-                                              onPressed: () => Navigator.pop(
-                                                c,
-                                                controller.text,
-                                              ),
-                                              child: const Text('Mentés'),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                      controller.dispose();
-                                      if (result == null || !context.mounted) {
-                                        return;
-                                      }
+                            if (yes != true || !context.mounted) {
+                              return;
+                            }
+                            final repo = ref.read(
+                              transactionRepositoryProvider,
+                            );
+                            try {
+                              await repo.setDeleted(t.id, true);
+                            } catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text(e.toString())),
+                                );
+                              }
+                              return;
+                            }
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text('Tranzakció törölve'),
+                                  action: SnackBarAction(
+                                    label: 'Visszavonás',
+                                    onPressed: () async {
                                       try {
-                                        final repo = ref.read(
-                                          transactionRepositoryProvider,
-                                        );
-                                        final db = repo.db;
-                                        final entries = await db
-                                            .select(db.transactionEntries)
-                                            .get();
-                                        final source = entries.firstWhere(
-                                          (e) => e.transactionId == t.id,
-                                        );
-                                        await repo.save(
-                                          type: 'refund',
-                                          accountId: source.accountId,
-                                          refundOf: t.id,
-                                          amount: Money.parse(
-                                            result,
-                                            t.originalCurrencyCode,
-                                          ),
-                                          description:
-                                              'Visszatérítés: ${t.description}',
-                                          date: DateTime.now()
-                                              .toIso8601String()
-                                              .substring(0, 10),
-                                        );
+                                        await repo.setDeleted(t.id, false);
                                       } catch (e) {
                                         if (context.mounted) {
                                           ScaffoldMessenger.of(context)
@@ -196,84 +242,261 @@ class TransactionsScreen extends ConsumerWidget {
                                               );
                                         }
                                       }
-                                    }
-                                    if (value == 'history') {
-                                      final db = ref.read(databaseProvider);
-                                      final revisions =
-                                          (await db
-                                                  .select(
-                                                    db.transactionRevisions,
-                                                  )
-                                                  .get())
-                                              .where(
-                                                (r) => r.transactionId == t.id,
-                                              )
-                                              .toList();
-                                      if (context.mounted) {
-                                        await showDialog<void>(
-                                          context: context,
-                                          builder: (c) => AlertDialog(
-                                            title: const Text(
-                                              'Módosítási előzmények',
-                                            ),
-                                            content: SingleChildScrollView(
-                                              child: Text(
-                                                revisions.isEmpty
-                                                    ? 'Nincs előzmény.'
-                                                    : revisions
-                                                          .map(
-                                                            (r) =>
-                                                                '${DateTime.fromMillisecondsSinceEpoch(r.createdAt)}\n${r.snapshot}',
-                                                          )
-                                                          .join('\n\n'),
-                                              ),
-                                            ),
-                                            actions: [
-                                              TextButton(
-                                                onPressed: () =>
-                                                    Navigator.pop(c),
-                                                child: const Text('Bezárás'),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      }
-                                    }
-                                  },
-                                  itemBuilder: (_) => [
-                                    if (t.type != 'refund')
-                                      const PopupMenuItem(
-                                        value: 'edit',
-                                        child: Text('Szerkesztés'),
-                                      ),
-                                    const PopupMenuItem(
-                                      value: 'delete',
-                                      child: Text('Törlés'),
-                                    ),
-                                    if (t.type == 'expense')
-                                      const PopupMenuItem(
-                                        value: 'refund',
-                                        child: Text('Visszatérítés'),
-                                      ),
-                                    const PopupMenuItem(
-                                      value: 'history',
-                                      child: Text('Előzmények'),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                            onTap: t.type == 'refund'
-                                ? null
-                                : () => context.push(
-                                    '/transactions/new',
-                                    extra: t,
+                                    },
                                   ),
-                            onLongPress: remove,
-                          ),
-                        );
-                      },
-                    ),
+                                ),
+                              );
+                            }
+                          }
+
+                          final isAdjustment = t.type == 'adjustment';
+                          final decreasesBalance =
+                              t.type == 'expense' ||
+                              (isAdjustment && t.originalAmountMinor < 0);
+                          final canEdit = t.type != 'refund' && !isAdjustment;
+                          final color = decreasesBalance
+                              ? AppTheme.expense
+                              : t.type == 'transfer'
+                              ? AppTheme.forest
+                              : AppTheme.income;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (i == 0 ||
+                                  rows[i - 1].transactionDate !=
+                                      t.transactionDate)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    8,
+                                    14,
+                                    8,
+                                    4,
+                                  ),
+                                  child: Text(
+                                    t.transactionDate,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              Card(
+                                child: ListTile(
+                                  leading: CircleAvatar(
+                                    backgroundColor: decreasesBalance
+                                        ? const Color(0xFFFCEEEE)
+                                        : const Color(0xFFEAF5EB),
+                                    child: Icon(
+                                      decreasesBalance
+                                          ? Icons.arrow_downward
+                                          : t.type == 'transfer'
+                                          ? Icons.swap_horiz
+                                          : Icons.arrow_upward,
+                                      color: color,
+                                    ),
+                                  ),
+                                  title: Text(
+                                    t.description,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  subtitle: Text(
+                                    '${types[t.type]} · ${t.transactionDate}',
+                                  ),
+                                  trailing: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        '${decreasesBalance
+                                            ? '−'
+                                            : t.type == 'transfer'
+                                            ? ''
+                                            : '+'}${Money.display(t.originalAmountMinor.abs(), t.originalCurrencyCode)}',
+                                        style: TextStyle(
+                                          color: color,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      PopupMenuButton<String>(
+                                        onSelected: (value) async {
+                                          if (value == 'edit') {
+                                            context.push(
+                                              '/transactions/new',
+                                              extra: t,
+                                            );
+                                          }
+                                          if (value == 'delete') {
+                                            await remove();
+                                          }
+                                          if (value == 'refund') {
+                                            if (!context.mounted) {
+                                              return;
+                                            }
+
+                                            final controller =
+                                                TextEditingController();
+                                            final result =
+                                                await showDialog<String>(
+                                                  context: context,
+                                                  builder: (c) => AlertDialog(
+                                                    title: const Text(
+                                                      'Visszatérítés',
+                                                    ),
+                                                    content: TextField(
+                                                      controller: controller,
+                                                      decoration:
+                                                          const InputDecoration(
+                                                            labelText: 'Összeg',
+                                                          ),
+                                                    ),
+                                                    actions: [
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(c),
+                                                        child: const Text(
+                                                          'Mégse',
+                                                        ),
+                                                      ),
+                                                      TextButton(
+                                                        onPressed: () =>
+                                                            Navigator.pop(
+                                                              c,
+                                                              controller.text,
+                                                            ),
+                                                        child: const Text(
+                                                          'Mentés',
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                );
+                                            controller.dispose();
+                                            if (result == null ||
+                                                !context.mounted) {
+                                              return;
+                                            }
+                                            try {
+                                              final repo = ref.read(
+                                                transactionRepositoryProvider,
+                                              );
+                                              final db = repo.db;
+                                              final entries = await db
+                                                  .select(db.transactionEntries)
+                                                  .get();
+                                              final source = entries.firstWhere(
+                                                (e) => e.transactionId == t.id,
+                                              );
+                                              await repo.save(
+                                                type: 'refund',
+                                                accountId: source.accountId,
+                                                refundOf: t.id,
+                                                amount: Money.parse(
+                                                  result,
+                                                  t.originalCurrencyCode,
+                                                ),
+                                                description:
+                                                    'Visszatérítés: ${t.description}',
+                                                date: DateTime.now()
+                                                    .toIso8601String()
+                                                    .substring(0, 10),
+                                              );
+                                            } catch (e) {
+                                              if (context.mounted) {
+                                                ScaffoldMessenger.of(
+                                                  context,
+                                                ).showSnackBar(
+                                                  SnackBar(
+                                                    content: Text(e.toString()),
+                                                  ),
+                                                );
+                                              }
+                                            }
+                                          }
+                                          if (value == 'history') {
+                                            final db = ref.read(
+                                              databaseProvider,
+                                            );
+                                            final revisions =
+                                                (await db
+                                                        .select(
+                                                          db.transactionRevisions,
+                                                        )
+                                                        .get())
+                                                    .where(
+                                                      (r) =>
+                                                          r.transactionId ==
+                                                          t.id,
+                                                    )
+                                                    .toList();
+                                            if (context.mounted) {
+                                              await showDialog<void>(
+                                                context: context,
+                                                builder: (c) => AlertDialog(
+                                                  title: const Text(
+                                                    'Módosítási előzmények',
+                                                  ),
+                                                  content: SingleChildScrollView(
+                                                    child: Text(
+                                                      revisions.isEmpty
+                                                          ? 'Nincs előzmény.'
+                                                          : revisions
+                                                                .map(
+                                                                  (r) =>
+                                                                      '${DateTime.fromMillisecondsSinceEpoch(r.createdAt)}\n${r.snapshot}',
+                                                                )
+                                                                .join('\n\n'),
+                                                    ),
+                                                  ),
+                                                  actions: [
+                                                    TextButton(
+                                                      onPressed: () =>
+                                                          Navigator.pop(c),
+                                                      child: const Text(
+                                                        'Bezárás',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              );
+                                            }
+                                          }
+                                        },
+                                        itemBuilder: (_) => [
+                                          if (canEdit)
+                                            const PopupMenuItem(
+                                              value: 'edit',
+                                              child: Text('Szerkesztés'),
+                                            ),
+                                          const PopupMenuItem(
+                                            value: 'delete',
+                                            child: Text('Törlés'),
+                                          ),
+                                          if (t.type == 'expense')
+                                            const PopupMenuItem(
+                                              value: 'refund',
+                                              child: Text('Visszatérítés'),
+                                            ),
+                                          const PopupMenuItem(
+                                            value: 'history',
+                                            child: Text('Előzmények'),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                  onTap: !canEdit
+                                      ? null
+                                      : () => context.push(
+                                          '/transactions/new',
+                                          extra: t,
+                                        ),
+                                  onLongPress: remove,
+                                ),
+                              ),
+                            ],
+                          );
+                        },
+                      );
+              },
             ),
       ),
     ],
@@ -309,7 +532,47 @@ class _CategoryDialogState extends ConsumerState<CategoryDialog> {
               .watch(categoriesProvider)
               .when(
                 data: (rows) => rows
-                    .map((c) => Text('${c.name} · ${types[c.type]}'))
+                    .map(
+                      (c) => ListTile(
+                        title: Text(c.name),
+                        subtitle: Text(types[c.type] ?? c.type),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.edit),
+                          tooltip: 'Átnevezés',
+                          onPressed: () async {
+                            var newName = c.name;
+                            final confirmed = await showDialog<bool>(
+                              context: context,
+                              builder: (ctx) => AlertDialog(
+                                title: const Text('Kategória átnevezése'),
+                                content: TextFormField(
+                                  initialValue: c.name,
+                                  onChanged: (v) => newName = v,
+                                ),
+                                actions: [
+                                  TextButton(
+                                    onPressed: () => Navigator.pop(ctx, true),
+                                    child: const Text('Mentés'),
+                                  ),
+                                ],
+                              ),
+                            );
+                            if (confirmed != true || !mounted) {
+                              return;
+                            }
+                            try {
+                              await ref
+                                  .read(transactionRepositoryProvider)
+                                  .renameCategory(c.id, newName);
+                            } catch (e) {
+                              if (mounted) {
+                                setState(() => error = '$e');
+                              }
+                            }
+                          },
+                        ),
+                      ),
+                    )
                     .toList(),
                 loading: () => [const CircularProgressIndicator()],
                 error: (e, s) => [const Text('Betöltési hiba')],
@@ -393,11 +656,116 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
   final received = TextEditingController();
   final splitAmount = TextEditingController();
   String? secondCategory;
+  bool rememberCategory = false;
   String type = 'expense';
   String? account, target, category, error;
   bool busy = false;
   bool ready = false;
   late String date;
+  Future<void> suggestCategory() async {
+    final name = description.text;
+    final transactionType = type;
+    try {
+      final suggestion = await ref
+          .read(transactionRepositoryProvider)
+          .suggestedCategory(name, transactionType);
+      if (!mounted || description.text != name || type != transactionType) {
+        return;
+      }
+      if (suggestion == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Ehhez a megnevezéshez nincs mentett szabály.'),
+          ),
+        );
+        return;
+      }
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Kategóriajavaslat'),
+          content: Text('Javasolt kategória: ${suggestion.name}'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog, false),
+              child: const Text('Mégse'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, true),
+              child: const Text('Alkalmazás'),
+            ),
+          ],
+        ),
+      );
+      if (mounted && accepted == true && type == transactionType) {
+        setState(() {
+          category = suggestion.id;
+          if (secondCategory == category) {
+            secondCategory = null;
+          }
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('A javaslat betöltése sikertelen.')),
+        );
+      }
+    }
+  }
+
+  Future<bool> confirmBudgetImpact(
+    String currency,
+    Map<String, int> portions,
+  ) async {
+    final previews = await PlanningRepository(ref.read(databaseProvider))
+        .previewExpense(
+          date: date,
+          currency: currency,
+          portions: portions,
+          transactionId: widget.existing?.id,
+        );
+    if (!mounted || previews.isEmpty) {
+      return mounted;
+    }
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: const Text('Költségkeretek mentés után'),
+            content: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final preview in previews)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        '${preview.budget.name}: ${preview.remaining == null
+                            ? 'hiányzó árfolyam'
+                            : preview.remaining! < 0
+                            ? '${Money.display(-preview.remaining!, preview.budget.currencyCode)} túllépés'
+                            : '${Money.display(preview.remaining!, preview.budget.currencyCode)} marad'}',
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('Vissza a szerkesztéshez'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('Mentés'),
+              ),
+            ],
+          ),
+        ) ==
+        true;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -499,14 +867,19 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
               padding: const EdgeInsets.all(16),
               children: [
                 const Text(
-                  'Tranzakció rögzítése',
-                  style: TextStyle(fontSize: 22),
+                  'Tranzakció típusa',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                 ),
+                const SizedBox(height: 8),
                 DropdownButton<String>(
                   value: type,
                   isExpanded: true,
                   items: types.entries
-                      .where((e) => e.key != 'refund')
+                      .where(
+                        (e) =>
+                            e.key != 'refund' &&
+                            (widget.existing == null || e.key != 'adjustment'),
+                      )
                       .map(
                         (e) => DropdownMenuItem(
                           value: e.key,
@@ -557,7 +930,7 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                         .toList(),
                     onChanged: busy ? null : (v) => setState(() => target = v),
                   )
-                else
+                else if (type != 'adjustment')
                   DropdownButton<String>(
                     value: choices.any((c) => c.id == category)
                         ? category
@@ -618,15 +991,38 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                 ],
                 TextField(
                   controller: description,
+                  enabled: !busy,
                   decoration: const InputDecoration(labelText: 'Megnevezés'),
                 ),
+                if (type == 'income' || type == 'expense') ...[
+                  TextButton(
+                    onPressed: busy ? null : suggestCategory,
+                    child: const Text('Mentett kategóriajavaslat keresése'),
+                  ),
+                  if (category != null && secondCategory == null)
+                    CheckboxListTile(
+                      value: rememberCategory,
+                      title: const Text(
+                        'Kategória megjegyzése ehhez a megnevezéshez',
+                      ),
+                      onChanged: busy
+                          ? null
+                          : (value) => setState(
+                              () => rememberCategory = value == true,
+                            ),
+                    ),
+                ],
                 TextField(
                   controller: amount,
-                  keyboardType: const TextInputType.numberWithOptions(
+                  keyboardType: TextInputType.numberWithOptions(
                     decimal: true,
+                    signed: type == 'adjustment',
                   ),
                   decoration: InputDecoration(
                     labelText: 'Összeg (${selected?.currency ?? "–"})',
+                    helperText: type == 'adjustment'
+                        ? 'Pozitív összeg növeli, negatív összeg csökkenti az egyenleget.'
+                        : null,
                   ),
                 ),
                 if (foreign)
@@ -677,9 +1073,13 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                               amount.text,
                               selected.currency,
                             );
+                            final balanceChange = type == 'adjustment'
+                                ? total
+                                : -total;
                             if (type != 'income' &&
                                 widget.existing == null &&
-                                selected.balance - total < 0) {
+                                balanceChange < 0 &&
+                                selected.balance + balanceChange < 0) {
                               final proceed = await showDialog<bool>(
                                 context: context,
                                 builder: (c) => AlertDialog(
@@ -724,28 +1124,57 @@ class _TransactionFormState extends ConsumerState<TransactionForm> {
                                 secondCategory!: part,
                               };
                             }
-                            await ref
-                                .read(transactionRepositoryProvider)
-                                .save(
-                                  id: widget.existing?.id,
-                                  type: type,
-                                  accountId: selected.id,
-                                  targetId: target,
-                                  targetAmount: foreign
-                                      ? Money.parse(
-                                          received.text,
-                                          destination.currency,
-                                        )
-                                      : null,
-                                  categoryId: category,
-                                  splits: splits,
-                                  amount: Money.parse(
-                                    amount.text,
+                            final chosen = category;
+                            if (type == 'expense' &&
+                                chosen != null &&
+                                total > 0) {
+                              final portions = splits ?? {chosen: total};
+                              if (portions.values.every((value) => value > 0) &&
+                                  !await confirmBudgetImpact(
                                     selected.currency,
-                                  ),
-                                  description: description.text,
-                                  date: date,
+                                    portions,
+                                  )) {
+                                if (mounted) {
+                                  setState(() => busy = false);
+                                }
+                                return;
+                              }
+                            }
+                            if (!mounted) {
+                              return;
+                            }
+                            final repository = ref.read(
+                              transactionRepositoryProvider,
+                            );
+                            await repository.db.transaction(() async {
+                              await repository.save(
+                                id: widget.existing?.id,
+                                type: type,
+                                accountId: selected.id,
+                                targetId: target,
+                                targetAmount: foreign
+                                    ? Money.parse(
+                                        received.text,
+                                        destination.currency,
+                                      )
+                                    : null,
+                                categoryId: chosen,
+                                splits: splits,
+                                amount: total,
+                                description: description.text,
+                                date: date,
+                              );
+                              if (rememberCategory &&
+                                  chosen != null &&
+                                  splits == null &&
+                                  (type == 'income' || type == 'expense')) {
+                                await repository.saveCategoryRule(
+                                  description.text,
+                                  type,
+                                  chosen,
                                 );
+                              }
+                            });
                             if (context.mounted) {
                               context.pop();
                             }

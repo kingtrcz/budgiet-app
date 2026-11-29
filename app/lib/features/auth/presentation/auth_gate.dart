@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../app/app.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../accounts/presentation/providers/account_providers.dart';
+import '../../demo/demo_session.dart';
 
 class AuthGate extends StatefulWidget {
   const AuthGate({super.key});
@@ -15,10 +16,21 @@ class AuthGate extends StatefulWidget {
 class _AuthGateState extends State<AuthGate> {
   late final auth = FirebaseAuth.instance;
   late final changes = auth.userChanges();
+  bool demo = false;
+  int demoVersion = 0;
+
+  void openDemo() => setState(() => demo = true);
   @override
   Widget build(BuildContext context) => StreamBuilder<User?>(
     stream: changes,
     builder: (context, snapshot) {
+      if (demo) {
+        return DemoSession(
+          key: ValueKey(demoVersion),
+          onExit: () => setState(() => demo = false),
+          onReset: () => setState(() => demoVersion++),
+        );
+      }
       if (snapshot.hasError) {
         return _shell(
           const Scaffold(
@@ -36,7 +48,9 @@ class _AuthGateState extends State<AuthGate> {
         );
       }
       final user = snapshot.data;
-      if (user == null) return _shell(AuthForm(auth: auth));
+      if (user == null) {
+        return _shell(AuthForm(auth: auth, onDemo: openDemo));
+      }
       if (!user.emailVerified) {
         return _shell(
           VerifyEmail(key: ValueKey(user.uid), auth: auth, user: user),
@@ -46,6 +60,7 @@ class _AuthGateState extends State<AuthGate> {
         key: ValueKey(user.uid),
         overrides: [
           sessionUidProvider.overrideWithValue(user.uid),
+          openDemoProvider.overrideWithValue(openDemo),
           sessionSignOutProvider.overrideWithValue(auth.signOut),
         ],
         child: const BudgietApp(),
@@ -85,7 +100,8 @@ String authError(Object error) {
 }
 
 class AuthForm extends StatefulWidget {
-  const AuthForm({super.key, required this.auth});
+  const AuthForm({super.key, required this.auth, this.onDemo});
+  final VoidCallback? onDemo;
   final FirebaseAuth auth;
   @override
   State<AuthForm> createState() => _AuthFormState();
@@ -93,6 +109,7 @@ class AuthForm extends StatefulWidget {
 
 class _AuthFormState extends State<AuthForm> {
   final email = TextEditingController();
+  bool showPassword = false;
   final password = TextEditingController();
   bool register = false, busy = false;
   String? message;
@@ -158,15 +175,38 @@ class _AuthFormState extends State<AuthForm> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Budgiet')),
     body: SafeArea(
       child: ListView(
         padding: const EdgeInsets.all(24),
         children: [
+          const SizedBox(height: 24),
+          Center(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(24),
+              child: Image.asset(
+                'assets/brand/welcome.png',
+                width: 100,
+                height: 100,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          const Text(
+            'Budgiet',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 36,
+              fontWeight: FontWeight.bold,
+              color: AppTheme.forest,
+            ),
+          ),
+          const Text('Minden apró lépés számít.', textAlign: TextAlign.center),
+          const SizedBox(height: 32),
           Text(
             register ? 'Regisztráció' : 'Bejelentkezés',
             style: Theme.of(context).textTheme.headlineMedium,
           ),
+          const SizedBox(height: 16),
           TextField(
             controller: email,
             enabled: !busy,
@@ -174,13 +214,29 @@ class _AuthFormState extends State<AuthForm> {
             autocorrect: false,
             decoration: const InputDecoration(labelText: 'E-mail-cím'),
           ),
+          const SizedBox(height: 12),
           TextField(
             controller: password,
             enabled: !busy,
-            obscureText: true,
+            obscureText: !showPassword,
             autocorrect: false,
             enableSuggestions: false,
-            decoration: const InputDecoration(labelText: 'Jelszó'),
+            decoration: InputDecoration(
+              labelText: 'Jelszó',
+              suffixIcon: IconButton(
+                tooltip: showPassword
+                    ? 'Jelszó elrejtése'
+                    : 'Jelszó megjelenítése',
+                icon: Icon(
+                  showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                ),
+                onPressed: busy
+                    ? null
+                    : () => setState(() => showPassword = !showPassword),
+              ),
+            ),
           ),
           const SizedBox(height: 20),
           if (message != null) Text(message!),
@@ -203,6 +259,11 @@ class _AuthFormState extends State<AuthForm> {
             TextButton(
               onPressed: busy ? null : () => submit(reset: true),
               child: const Text('Elfelejtett jelszó'),
+            ),
+          if (widget.onDemo != null)
+            OutlinedButton(
+              onPressed: busy ? null : widget.onDemo,
+              child: const Text('Kipróbálás mintaadatokkal'),
             ),
         ],
       ),

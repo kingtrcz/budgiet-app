@@ -4,8 +4,26 @@ import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:drift/drift.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:uuid/uuid.dart';
 
 import 'app_database.dart';
+import 'goal_exchange.dart';
+import 'manual_exchange_rates.dart';
+
+class SyncBackup {
+  const SyncBackup(this.id, {required this.cloud, this.createdAt});
+
+  final String id;
+  final bool cloud;
+  final DateTime? createdAt;
+}
+
+class SyncBackupList {
+  const SyncBackupList(this.items, {required this.cloudAvailable});
+
+  final List<SyncBackup> items;
+  final bool cloudAvailable;
+}
 
 // A complete, atomic snapshot. Concurrent divergent changes are never merged
 // implicitly: both copies remain intact until the conflict is resolved.
@@ -13,6 +31,9 @@ class CloudSync {
   CloudSync(this.db, this.uid);
   final AppDatabase db;
   final String uid;
+  static const backupKey = '__cloud_sync_conflict_backup_v1';
+  static const backupPrefix = '__cloud_sync_backup_v2:';
+  static const restorePendingKey = '__cloud_sync_restore_pending_v1';
   static const baselineKey = '__cloud_sync_baseline_v1';
   static const tables = <String>[
     'currencies',
@@ -75,7 +96,9 @@ class CloudSync {
       final encoded =
           rows
               .where(
-                (r) => table != 'user_settings' || r.data['key'] != baselineKey,
+                (r) =>
+                    table != 'user_settings' ||
+                    !_internalKey(r.data['key'] as String),
               )
               .map((r) {
                 final keys = r.data.keys.toList()..sort();
@@ -103,23 +126,193 @@ class CloudSync {
       )
       .then((_) {});
 
-  Future<void> replace(String payload) async {
+  static bool _isBackupKey(String key) =>
+      key == backupKey || key.startsWith(backupPrefix);
+
+  static bool _internalKey(String key) =>
+      key == baselineKey || key == restorePendingKey || _isBackupKey(key);
+
+  Future<bool> _restorePending() async =>
+      (await (db.select(db.userSettings)
+            ..where((row) => row.key.equals(restorePendingKey)))
+          .getSingleOrNull()) !=
+      null;
+
+  Future<void> _acknowledgeCloud(String payload) => db.transaction(() async {
+    await remember(payload);
+    await (db.delete(
+      db.userSettings,
+    )..where((row) => row.key.equals(restorePendingKey))).go();
+  });
+
+  Future<List<UserSetting>> _localBackups() async =>
+      (await db.select(db.userSettings).get())
+          .where((row) => _isBackupKey(row.key))
+          .toList();
+
+  Future<void> _saveLocalBackup(String payload) async {
+    final key =
+        '$backupPrefix${DateTime.now().toUtc().toIso8601String()}|${const Uuid().v4()}';
+    await db
+        .into(db.userSettings)
+        .insert(UserSettingsCompanion.insert(key: key, value: payload));
+  }
+
+  CollectionReference<Map<String, dynamic>> _userCloud() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (stopped || user == null || user.uid != uid || !user.emailVerified) {
+      throw StateError('Érvénytelen szinkronizációs munkamenet.');
+    }
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('sync');
+  }
+
+  Future<SyncBackupList> listBackups() async {
+    final items = [
+      for (final row in await _localBackups())
+        SyncBackup(
+          row.key,
+          cloud: false,
+          createdAt: row.key == backupKey
+              ? null
+              : DateTime.tryParse(
+                  row.key.substring(backupPrefix.length).split('|').first,
+                ),
+        ),
+    ];
+    var cloudAvailable = true;
+    try {
+      final result = await _userCloud()
+          .where('kind', isEqualTo: 'conflict_backup')
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      for (final doc in result.docs) {
+        final data = doc.data();
+        if (data['schema'] == 7) {
+          final timestamp = data['updatedAt'];
+          items.add(
+            SyncBackup(
+              doc.id,
+              cloud: true,
+              createdAt: timestamp is Timestamp ? timestamp.toDate() : null,
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      cloudAvailable = false;
+    }
+    items.sort(
+      (a, b) => (b.createdAt?.millisecondsSinceEpoch ?? 0).compareTo(
+        a.createdAt?.millisecondsSinceEpoch ?? 0,
+      ),
+    );
+    return SyncBackupList(items, cloudAvailable: cloudAvailable);
+  }
+
+  Future<void> restoreBackup(SyncBackup backup) async {
+    if (stopped || pending != null) {
+      throw StateError('A szinkronizáció folyamatban van. Próbáld újra.');
+    }
+    final operation = _restoreBackup(backup).whenComplete(() {
+      pending = null;
+    });
+    pending = operation;
+    await operation;
+  }
+
+  Future<void> _restoreBackup(SyncBackup backup) async {
+    String? cloudPayload;
+    if (backup.cloud) {
+      final doc = await _userCloud()
+          .doc(backup.id)
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      final data = doc.data();
+      if (data?['kind'] != 'conflict_backup' || data?['schema'] != 7) {
+        throw StateError('Inkompatibilis felhőmentés.');
+      }
+      cloudPayload = data?['payload'] as String?;
+      if (cloudPayload == null) {
+        throw StateError('Hiányos felhőmentés.');
+      }
+    } else if (!_isBackupKey(backup.id)) {
+      throw StateError('Ismeretlen mentés.');
+    }
+
+    await db.transaction(() async {
+      if (stopped) {
+        throw StateError('A szinkronizációs munkamenet lezárult.');
+      }
+      final payload =
+          cloudPayload ??
+          (await (db.select(
+                db.userSettings,
+              )..where((row) => row.key.equals(backup.id))).getSingleOrNull())
+              ?.value;
+      if (payload == null) {
+        throw StateError('A mentés már nem érhető el.');
+      }
+      final current = await snapshot();
+      if (current != payload) {
+        await _saveLocalBackup(current);
+        await replace(payload, updateBaseline: false);
+        await db
+            .into(db.userSettings)
+            .insert(
+              UserSettingsCompanion.insert(
+                key: restorePendingKey,
+                value: 'true',
+              ),
+            );
+      }
+    });
+    report('Mentés visszaállítva. A változás szinkronizálásra vár.');
+  }
+
+  Future<void> replace(String payload, {bool updateBaseline = true}) =>
+      db.transaction(() => _replace(payload, updateBaseline: updateBaseline));
+
+  Future<void> _replace(String payload, {required bool updateBaseline}) async {
     final data = jsonDecode(payload) as Map<String, dynamic>;
     if (data.length != tables.length || !tables.every(data.containsKey)) {
       throw StateError('Invalid snapshot schema');
     }
+    final backups = await _localBackups();
+    final previousBaseline = updateBaseline ? null : await baseline();
     await db.customStatement('PRAGMA defer_foreign_keys = ON');
     for (final table in tables.reversed) {
       await db.customStatement('DELETE FROM "$table"');
     }
     for (final table in tables) {
       final info = await db.customSelect('PRAGMA table_info("$table")').get();
-      final columns = info.map((r) => r.data['name'] as String).toSet();
+      final columns = {
+        for (final entry in info)
+          entry.read<String>('name'): (
+            type: entry.read<String>('type'),
+            required:
+                entry.read<int>('notnull') != 0 || entry.read<int>('pk') != 0,
+          ),
+      };
       for (final item in data[table] as List) {
         final row = item as Map<String, dynamic>;
         if (row.length != columns.length ||
-            !columns.every(row.containsKey) ||
-            (table == 'user_settings' && row['key'] == baselineKey)) {
+            !columns.keys.every(row.containsKey) ||
+            !columns.entries.every((column) {
+              final value = row[column.key];
+              if (value == null) {
+                return !column.value.required;
+              }
+              return switch (column.value.type.toUpperCase()) {
+                'TEXT' => value is String,
+                'INTEGER' => value is int,
+                'BOOLEAN' => value is int && (value == 0 || value == 1),
+                _ => false,
+              };
+            }) ||
+            (table == 'user_settings' && _internalKey(row['key'] as String))) {
           throw StateError('Invalid snapshot row');
         }
         final keys = row.keys.toList();
@@ -132,10 +325,172 @@ class CloudSync {
     if ((await db.customSelect('PRAGMA foreign_key_check').get()).isNotEmpty) {
       throw StateError('Invalid references');
     }
-    await remember(payload);
+    await _validateGoalExchanges();
+    for (final backup in backups) {
+      await db.into(db.userSettings).insert(backup);
+    }
+    if (updateBaseline) {
+      await remember(payload);
+    } else if (previousBaseline != null) {
+      await remember(previousBaseline);
+    }
     db.notifyUpdates(
       db.allTables.map((t) => TableUpdate(t.actualTableName)).toSet(),
     );
+  }
+
+  Future<void> _validateGoalExchanges() async {
+    final exchanges = GoalExchange.fromSettings(
+      await db.select(db.userSettings).get(),
+    );
+    final rows = await db.customSelect("""
+      SELECT ga.id, ga.goal_id, ga.account_id, ga.amount_minor,
+             a.currency_code AS source, g.currency_code AS target
+      FROM goal_allocations ga
+      JOIN accounts a ON a.id = ga.account_id
+      JOIN savings_goals g ON g.id = ga.goal_id
+      WHERE a.currency_code != g.currency_code
+      """).get();
+    final byId = {for (final row in rows) row.read<String>('id'): row};
+    if (byId.length != exchanges.length) {
+      throw StateError('Hiányos vagy érvénytelen devizás foglalási adatok.');
+    }
+    final released = <String, (int, int)>{};
+    for (final entry in byId.entries) {
+      final row = entry.value;
+      final exchange = exchanges[entry.key];
+      final amount = row.read<int>('amount_minor');
+      if (exchange == null ||
+          exchange.source != row.read<String>('source') ||
+          exchange.target != row.read<String>('target') ||
+          amount == 0) {
+        throw StateError('Érvénytelen devizás foglalás.');
+      }
+      if (amount > 0) {
+        if (exchange.lotId != entry.key ||
+            exchange.targetMinor <= 0 ||
+            ManualExchangeRates.convert(
+                  amount,
+                  exchange.source,
+                  exchange.target,
+                  exchange.rate,
+                  inverse: exchange.inverse,
+                ) !=
+                exchange.targetMinor) {
+          throw StateError('Érvénytelen devizás foglalási árfolyam.');
+        }
+      } else {
+        final lot = byId[exchange.lotId];
+        final origin = exchanges[exchange.lotId];
+        if (lot == null ||
+            origin == null ||
+            lot.read<int>('amount_minor') <= 0 ||
+            lot.read<String>('goal_id') != row.read<String>('goal_id') ||
+            lot.read<String>('account_id') != row.read<String>('account_id') ||
+            exchange.rate != origin.rate ||
+            exchange.inverse != origin.inverse ||
+            exchange.targetMinor > 0) {
+          throw StateError('Érvénytelen devizás foglalásfeloldás.');
+        }
+        final previous = released[exchange.lotId] ?? (0, 0);
+        released[exchange.lotId] = (
+          previous.$1 - amount,
+          previous.$2 - exchange.targetMinor,
+        );
+      }
+    }
+    for (final entry in released.entries) {
+      final source = byId[entry.key]!.read<int>('amount_minor');
+      final target = exchanges[entry.key]!.targetMinor;
+      final (releasedSource, releasedTarget) = entry.value;
+      final numerator = BigInt.from(releasedSource) * BigInt.from(target);
+      final denominator = BigInt.from(source);
+      final expected =
+          (numerator * BigInt.two + denominator) ~/ (denominator * BigInt.two);
+      if (releasedSource > source || expected != BigInt.from(releasedTarget)) {
+        throw StateError('A devizás foglalás feloldott összege érvénytelen.');
+      }
+    }
+  }
+
+  Future<void> resolveConflict({required bool keepLocal}) async {
+    if (stopped || pending != null) {
+      return;
+    }
+    pending = _resolve(keepLocal).whenComplete(() {
+      pending = null;
+    });
+    await pending;
+  }
+
+  Future<void> _resolve(bool keepLocal) async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null || user.uid != uid || !user.emailVerified) {
+        throw StateError('Invalid session');
+      }
+      final local = await db.transaction(
+        () async =>
+            (await snapshot(), await baseline(), await _restorePending()),
+      );
+      final doc = FirebaseFirestore.instance
+          .collection('users')
+          .doc(uid)
+          .collection('sync')
+          .doc('snapshot');
+      final remote = await doc
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 15));
+      final cloud = remote.data()?['payload'] as String?;
+      if (stopped ||
+          cloud == null ||
+          remote.data()?['schema'] != 7 ||
+          cloud == local.$1 ||
+          cloud == local.$2 ||
+          (local.$1 == local.$2 && !local.$3)) {
+        throw StateError('No current conflict');
+      }
+      if (keepLocal) {
+        if (utf8.encode(local.$1).length > 750000) {
+          throw StateError('Snapshot too large');
+        }
+        await FirebaseFirestore.instance.runTransaction((tx) async {
+          final latest = await tx.get(doc);
+          if (stopped ||
+              latest.data()?['payload'] != cloud ||
+              latest.data()?['schema'] != 7) {
+            throw StateError('Cloud changed');
+          }
+          tx.set(doc.parent.doc(), {
+            'schema': 7,
+            'payload': cloud,
+            'kind': 'conflict_backup',
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+          tx.set(doc, {
+            'schema': 7,
+            'payload': local.$1,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }, timeout: const Duration(seconds: 15));
+        if (!stopped) {
+          await _acknowledgeCloud(local.$1);
+        }
+      } else {
+        await db.transaction(() async {
+          if (stopped || await snapshot() != local.$1) {
+            throw StateError('Local changed');
+          }
+          await _saveLocalBackup(local.$1);
+          await replace(cloud);
+        });
+      }
+      report('Konfliktus feloldva; a másik példány mentése megmaradt.');
+    } catch (_) {
+      report(
+        'A konfliktus feloldása sikertelen; ellenőrizd a kapcsolatot és a mentéseket.',
+      );
+    }
   }
 
   Future<void> _run() async {
@@ -146,7 +501,8 @@ class CloudSync {
         throw StateError('Invalid session');
       }
       final local = await db.transaction(
-        () async => (await snapshot(), await baseline()),
+        () async =>
+            (await snapshot(), await baseline(), await _restorePending()),
       );
       final doc = FirebaseFirestore.instance
           .collection('users')
@@ -164,8 +520,9 @@ class CloudSync {
       final cloud = data?['payload'] as String?;
       final base = local.$2;
       if (cloud == local.$1) {
-        await remember(local.$1);
+        await _acknowledgeCloud(local.$1);
       } else if (cloud != null &&
+          !local.$3 &&
           (local.$1 == base || (base == null && _empty(local.$1)))) {
         await db.transaction(() async {
           if (stopped || await snapshot() != local.$1) {
@@ -193,7 +550,7 @@ class CloudSync {
             'updatedAt': FieldValue.serverTimestamp(),
           });
         }, timeout: const Duration(seconds: 15));
-        if (!stopped) await remember(local.$1);
+        if (!stopped) await _acknowledgeCloud(local.$1);
       } else {
         report('Szinkronizációs konfliktus: mindkét példány megmaradt.');
         return;

@@ -26,6 +26,20 @@ class Money {
     return value.toInt() * (match.group(1) == '-' ? -1 : 1);
   }
 
+  // Display only: keep the editable format unchanged for Money.parse.
+  static String display(int minor, String currency) {
+    final parts = format(minor, currency).split(',');
+    final whole = parts.first;
+    final grouped = whole.replaceAllMapped(
+      RegExp(r'\B(?=(\d{3})+(?!\d))'),
+      (_) => ' ',
+    );
+    final fraction = parts.length > 1 && (currency != 'HUF' || parts[1] != '00')
+        ? ',${parts[1]}'
+        : '';
+    return '$grouped$fraction ${currency == 'HUF' ? 'Ft' : currency}';
+  }
+
   static String format(int minor, String currency) {
     final digits = currencies[currency]!;
     final raw = minor.abs().toString().padLeft(digits + 1, '0');

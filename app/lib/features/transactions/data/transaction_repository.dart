@@ -44,6 +44,64 @@ class TransactionRepository {
         );
   }
 
+  Future<void> renameCategory(String id, String name) async {
+    final clean = name.trim();
+    if (clean.isEmpty || clean.length > 100) {
+      throw ArgumentError('Érvénytelen kategórianév.');
+    }
+    await (db.update(db.categories)..where((c) => c.id.equals(id))).write(
+      CategoriesCompanion(name: Value(clean)),
+    );
+  }
+
+  String _categoryRuleKey(String description, String type) =>
+      'categoryRule:$type:${description.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ')}';
+
+  Future<Category?> suggestedCategory(String description, String type) async {
+    if (description.trim().isEmpty || !['income', 'expense'].contains(type)) {
+      return null;
+    }
+    final setting =
+        await (db.select(db.userSettings)..where(
+              (row) => row.key.equals(_categoryRuleKey(description, type)),
+            ))
+            .getSingleOrNull();
+    if (setting == null) {
+      return null;
+    }
+    return (db.select(
+          db.categories,
+        )..where((row) => row.id.equals(setting.value) & row.type.equals(type)))
+        .getSingleOrNull();
+  }
+
+  Future<void> saveCategoryRule(
+    String description,
+    String type,
+    String categoryId,
+  ) async {
+    if (description.trim().isEmpty || !['income', 'expense'].contains(type)) {
+      throw ArgumentError('Érvénytelen kategorizálási szabály.');
+    }
+    final category =
+        await (db.select(db.categories)..where(
+              (row) => row.id.equals(categoryId) & row.type.equals(type),
+            ))
+            .getSingleOrNull();
+    if (category == null) {
+      throw StateError('A kategória már nem választható.');
+    }
+    await db
+        .into(db.userSettings)
+        .insert(
+          UserSettingsCompanion.insert(
+            key: _categoryRuleKey(description, type),
+            value: categoryId,
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+  }
+
   Future<void> save({
     String? id,
     required String type,
@@ -57,10 +115,30 @@ class TransactionRepository {
     required String description,
     required String date,
   }) => db.transaction(() async {
-    if (amount <= 0 ||
+    final parsedDate = DateTime.tryParse(date);
+    if (parsedDate == null ||
+        date.length != 10 ||
+        parsedDate.toIso8601String().substring(0, 10) != date) {
+      throw ArgumentError('Érvénytelen dátum.');
+    }
+    final correction = type == 'adjustment';
+    if ((correction ? amount == 0 : amount <= 0) ||
         amount > 9000000000000000 ||
+        amount < -9000000000000000 ||
+        (correction &&
+            (id != null ||
+                categoryId != null ||
+                splits != null ||
+                targetId != null ||
+                targetAmount != null)) ||
         (type != 'refund' && refundOf != null) ||
-        !['income', 'expense', 'transfer', 'refund'].contains(type) ||
+        ![
+          'income',
+          'expense',
+          'transfer',
+          'refund',
+          'adjustment',
+        ].contains(type) ||
         description.trim().isEmpty) {
       throw ArgumentError('Érvénytelen tranzakció.');
     }
@@ -91,25 +169,36 @@ class TransactionRepository {
       if (!entries.any((e) => e.accountId == accountId)) {
         throw StateError('Az eredeti számlát válaszd.');
       }
-      final refunds =
-          await (db.select(db.transactions)..where(
-                (t) => t.refundOf.equals(refundOf) & t.deletedAt.isNull(),
-              ))
-              .get();
-      if (refunds.fold<int>(0, (sum, t) => sum + t.originalAmountMinor) +
-              amount >
-          original.originalAmountMinor) {
-        throw StateError('A visszatérítés meghaladja a kiadást.');
+      final remaining = await _refundCapacity(refundOf);
+      final total = remaining.values.fold<int>(0, (sum, value) => sum + value);
+      if (amount > total || remaining.values.any((value) => value < 0)) {
+        throw StateError('A visszatérítés meghaladja a fennmaradó kiadást.');
       }
-      final originalCats = await (db.select(
-        db.transactionCategories,
-      )..where((c) => c.transactionId.equals(refundOf))).get();
-      if (originalCats.length != 1) {
-        throw StateError(
-          'Felosztott kiadás visszatérítése még nem támogatott.',
+      final denominator = BigInt.from(total);
+      final parts = [
+        for (final entry in remaining.entries)
+          if (entry.value > 0)
+            (
+              category: entry.key,
+              product: BigInt.from(entry.value) * BigInt.from(amount),
+            ),
+      ];
+      parts.sort((a, b) {
+        final remainder = (b.product % denominator).compareTo(
+          a.product % denominator,
         );
+        return remainder == 0 ? a.category.compareTo(b.category) : remainder;
+      });
+      allocations = {
+        for (final part in parts)
+          part.category: (part.product ~/ denominator).toInt(),
+      };
+      final roundingUnits =
+          amount - allocations.values.fold<int>(0, (sum, value) => sum + value);
+      for (final part in parts.take(roundingUnits)) {
+        allocations[part.category] = allocations[part.category]! + 1;
       }
-      allocations = {originalCats.single.categoryId: amount};
+      allocations.removeWhere((_, value) => value == 0);
     }
     if (type == 'transfer') {
       if (targetId == null || targetId == accountId) {
@@ -141,7 +230,7 @@ class TransactionRepository {
       } else if (targetAmount != null && targetAmount != amount) {
         throw StateError('Azonos pénznemnél az összegeknek egyezniük kell.');
       }
-    } else {
+    } else if (!correction) {
       if (allocations.isEmpty ||
           allocations.values.any((v) => v <= 0) ||
           allocations.values.fold<int>(0, (a, b) => a + b) != amount) {
@@ -217,7 +306,9 @@ class TransactionRepository {
             id: const Uuid().v4(),
             transactionId: key,
             accountId: accountId,
-            amountMinor: ['income', 'refund'].contains(type) ? amount : -amount,
+            amountMinor: ['income', 'refund', 'adjustment'].contains(type)
+                ? amount
+                : -amount,
           ),
         );
     if (type == 'transfer') {
@@ -245,7 +336,36 @@ class TransactionRepository {
       }
     }
   });
+  Future<Map<String, int>> _refundCapacity(String originalId) async {
+    final rows = await db
+        .customSelect(
+          """
+      SELECT original.category_id,
+             original.amount_minor - COALESCE((
+               SELECT SUM(refund_category.amount_minor)
+               FROM transaction_categories refund_category
+               JOIN transactions refund ON refund.id = refund_category.transaction_id
+               WHERE refund.refund_of = original.transaction_id
+                 AND refund.deleted_at IS NULL
+                 AND refund_category.category_id = original.category_id
+             ), 0) AS remaining
+      FROM transaction_categories original
+      WHERE original.transaction_id = ?
+      """,
+          variables: [Variable.withString(originalId)],
+          readsFrom: {db.transactions, db.transactionCategories},
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('category_id'): row.read<int>('remaining'),
+    };
+  }
+
   Future<void> ensureEditable(Transaction t) async {
+    if (t.type == 'adjustment') {
+      throw StateError('A rögzített egyenlegkorrekció nem szerkeszthető.');
+    }
     final linked = await (db.select(
       db.transactions,
     )..where((r) => r.refundOf.equals(t.id))).get();
@@ -283,6 +403,7 @@ class TransactionRepository {
     final old = await (db.select(
       db.transactions,
     )..where((t) => t.id.equals(id))).getSingle();
+    if ((old.deletedAt != null) == deleted) return;
     if (deleted) {
       final linked = await (db.select(
         db.transactions,
@@ -294,19 +415,36 @@ class TransactionRepository {
       final original = await (db.select(
         db.transactions,
       )..where((t) => t.id.equals(old.refundOf!))).getSingle();
-      final linked =
-          await (db.select(db.transactions)..where(
-                (t) =>
-                    t.refundOf.equals(original.id) &
-                    t.deletedAt.isNull() &
-                    t.id.equals(id).not(),
-              ))
-              .get();
+      final remaining = await _refundCapacity(original.id);
+      final categories = await (db.select(
+        db.transactionCategories,
+      )..where((row) => row.transactionId.equals(id))).get();
       if (original.deletedAt != null ||
-          linked.fold<int>(0, (sum, t) => sum + t.originalAmountMinor) +
-                  old.originalAmountMinor >
-              original.originalAmountMinor) {
+          categories.isEmpty ||
+          categories.any(
+            (row) => row.amountMinor > (remaining[row.categoryId] ?? 0),
+          )) {
         throw StateError('A visszatérítés nem állítható vissza.');
+      }
+    }
+    if (!deleted) {
+      final payments = await (db.select(
+        db.recurringPayments,
+      )..where((p) => p.transactionId.equals(id))).get();
+      for (final payment in payments) {
+        final occurrence = await (db.select(
+          db.recurringOccurrences,
+        )..where((o) => o.id.equals(payment.occurrenceId))).getSingle();
+        final total = await db
+            .customSelect(
+              'SELECT COALESCE(SUM(t.original_amount_minor),0) AS total FROM recurring_payments p JOIN transactions t ON t.id=p.transaction_id WHERE p.occurrence_id=? AND t.deleted_at IS NULL',
+              variables: [Variable.withString(occurrence.id)],
+            )
+            .getSingle();
+        if (total.read<int>('total') + old.originalAmountMinor >
+            occurrence.amountMinor) {
+          throw StateError('A visszaállítás túlfizetést okozna.');
+        }
       }
     }
     await snapshot(old);

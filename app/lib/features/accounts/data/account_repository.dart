@@ -79,6 +79,15 @@ class LocalAccountRepository implements AccountRepository {
     });
   }
 
+  Future<void> reactivate(String id) async {
+    await (db.update(db.accounts)..where((a) => a.id.equals(id))).write(
+      AccountsCompanion(
+        archivedAt: const Value(null),
+        updatedAt: Value(clock.now().millisecondsSinceEpoch),
+      ),
+    );
+  }
+
   @override
   Future<void> archive(String id) => db.transaction(() async {
     final row = await (db.select(

@@ -3,46 +3,29 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/money/money.dart';
 import '../../../infrastructure/database/app_database.dart';
+import '../../../infrastructure/database/manual_exchange_rates.dart';
 import '../../planning/data/planning_repository.dart';
+import 'dated_change.dart';
+import 'insights.dart';
 
-class DatedChange {
-  const DatedChange(this.date, this.amount);
-  final String date;
-  final int amount;
+export 'dated_change.dart';
+
+class FinancialAlert {
+  const FinancialAlert(this.id, this.message, {required this.isRead});
+
+  final String id;
+  final String message;
+  final bool isRead;
 }
 
 class OfflineTools {
   OfflineTools(this.db);
   final AppDatabase db;
-  static String normalizeRate(String input) {
-    final value = input.trim().replaceAll(',', '.');
-    if (!RegExp(r'^\d{1,12}(\.\d{1,12})?$').hasMatch(value) ||
-        BigInt.parse(value.replaceAll('.', '')) == BigInt.zero) {
-      throw const FormatException(
-        'Pozitív árfolyam szükséges, legfeljebb 12 tizedesjeggyel.',
-      );
-    }
-    return value;
-  }
+  static String normalizeRate(String input) =>
+      ManualExchangeRates.normalizeRate(input);
 
-  Future<void> saveRate(String source, String target, String rate) async {
-    if (source == target ||
-        !Money.currencies.containsKey(source) ||
-        !Money.currencies.containsKey(target)) {
-      throw ArgumentError('Eltérő pénznemek szükségesek.');
-    }
-    await db
-        .into(db.manualRates)
-        .insert(
-          ManualRatesCompanion.insert(
-            source: source,
-            target: target,
-            rate: normalizeRate(rate),
-            recordedAt: DateTime.now().toIso8601String(),
-          ),
-          mode: InsertMode.insertOrReplace,
-        );
-  }
+  Future<void> saveRate(String source, String target, String rate) =>
+      ManualExchangeRates(db).saveRate(source, target, rate);
 
   static int convert(
     int amount,
@@ -50,43 +33,43 @@ class OfflineTools {
     String target,
     String rate, {
     bool inverse = false,
-  }) {
-    final parts = normalizeRate(rate).split('.');
-    final numerator = BigInt.parse(parts.join());
-    final denominator = BigInt.from(10)
-        .pow(parts.length == 2 ? parts[1].length : 0);
-    final n =
-        BigInt.from(amount).abs() *
-        (inverse ? denominator : numerator) *
-        BigInt.from(10).pow(Money.currencies[target]!);
-    final d =
-        (inverse ? numerator : denominator) *
-        BigInt.from(10).pow(Money.currencies[source]!);
-    final rounded = (n * BigInt.two + d) ~/ (d * BigInt.two);
-    if (rounded > BigInt.from(9000000000000000)) {
-      throw RangeError('Túl nagy átváltott összeg.');
-    }
-    return rounded.toInt() * (amount < 0 ? -1 : 1);
-  }
+  }) => ManualExchangeRates.convert(
+    amount,
+    source,
+    target,
+    rate,
+    inverse: inverse,
+  );
 
-  Future<int?> converted(int amount, String source, String target) async {
-    if (source == target || amount == 0) {
-      return amount;
+  Future<int?> converted(int amount, String source, String target) =>
+      ManualExchangeRates(db).converted(amount, source, target);
+
+  static const _reservePrefix = 'forecastReserve:';
+
+  Stream<Map<String, int>> watchForecastReserves() =>
+      (db.select(
+        db.userSettings,
+      )..where((row) => row.key.like('$_reservePrefix%'))).watch().map(
+        (rows) => {
+          for (final row in rows)
+            row.key.substring(_reservePrefix.length):
+                int.tryParse(row.value) ?? 0,
+        },
+      );
+
+  Future<void> saveForecastReserve(String currency, int amount) async {
+    if (amount < 0) {
+      throw ArgumentError.value(amount, 'amount');
     }
-    final direct =
-        await (db.select(db.manualRates)
-              ..where((r) => r.source.equals(source) & r.target.equals(target)))
-            .getSingleOrNull();
-    if (direct != null) {
-      return convert(amount, source, target, direct.rate);
-    }
-    final reverse =
-        await (db.select(db.manualRates)
-              ..where((r) => r.source.equals(target) & r.target.equals(source)))
-            .getSingleOrNull();
-    return reverse == null
-        ? null
-        : convert(amount, source, target, reverse.rate, inverse: true);
+    await db
+        .into(db.userSettings)
+        .insert(
+          UserSettingsCompanion.insert(
+            key: '$_reservePrefix$currency',
+            value: amount.toString(),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
   }
 
   Future<void> saveScenario(
@@ -133,6 +116,15 @@ class OfflineTools {
     });
   }
 
+  Future<List<String>> scenarioNames(String currency) async {
+    final rows =
+        await (db.select(db.simulationScenarios)
+              ..where((row) => row.currency.equals(currency))
+              ..orderBy([(row) => OrderingTerm.asc(row.name)]))
+            .get();
+    return rows.map((row) => row.name).toList();
+  }
+
   Future<List<DatedChange>?> restoreScenario(
     String name,
     String currency,
@@ -170,7 +162,25 @@ class OfflineTools {
           db.simulationScenarios,
         )..where((r) => r.id.equals(row.id))).go();
       });
-  Future<List<String>> alerts(DateTime now) async {
+  Future<List<String>> alerts(DateTime now) async =>
+      (await financialAlerts(now)).map((alert) => alert.message).toList();
+
+  Future<void> markAlertsRead(Iterable<FinancialAlert> alerts) =>
+      db.transaction(() async {
+        for (final alert in alerts.where((alert) => !alert.isRead)) {
+          await db
+              .into(db.userSettings)
+              .insert(
+                UserSettingsCompanion.insert(
+                  key: 'readAlert:${alert.id}',
+                  value: 'true',
+                ),
+                mode: InsertMode.insertOrIgnore,
+              );
+        }
+      });
+
+  Future<List<FinancialAlert>> financialAlerts(DateTime now) async {
     final settings = {
       for (final r in await db.select(db.userSettings).get()) r.key: r.value,
     };
@@ -178,35 +188,99 @@ class OfflineTools {
       return [];
     }
     final p = PlanningRepository(db);
-    final messages = <String>[];
+    final messages = <FinancialAlert>[];
+    void addAlert(String id, String message) {
+      messages.add(
+        FinancialAlert(
+          id,
+          message,
+          isRead: settings['readAlert:$id'] == 'true',
+        ),
+      );
+    }
+
     final today = PlanningRepository.day(now);
-    final soon = PlanningRepository.day(
-      DateTime(now.year, now.month, now.day + 7),
-    );
-    final rules = {
-      for (final r in await db.select(db.recurringRules).get()) r.id: r,
+    final lead = switch (settings['reminderLeadDays']) {
+      '1' => 1,
+      '3' => 3,
+      _ => 7,
     };
-    for (final o in await db.select(db.recurringOccurrences).get()) {
-      final r = rules[o.ruleId];
-      if (r != null &&
-          r.active &&
-          r.type == 'expense' &&
-          o.dueDate.compareTo(soon) <= 0 &&
-          await p.paid(o.id) < o.amountMinor) {
-        messages.add(
-          '${o.dueDate.compareTo(today) < 0 ? "Lejárt" : "Esedékes"}: ${r.name} (${o.dueDate})',
-        );
+    final horizon = DateTime(now.year, now.month, now.day + lead);
+    final soon = PlanningRepository.day(horizon);
+    if (settings['reminderPayments'] != 'off') {
+      await p.generate(horizon);
+      final rules = {
+        for (final r in await db.select(db.recurringRules).get()) r.id: r,
+      };
+      for (final o in await db.select(db.recurringOccurrences).get()) {
+        final r = rules[o.ruleId];
+        if (r != null &&
+            r.active &&
+            r.type == 'expense' &&
+            !await p.isSkipped(o.id) &&
+            o.dueDate.compareTo(soon) <= 0 &&
+            await p.paid(o.id) < o.amountMinor) {
+          addAlert(
+            'occurrence:${o.id}',
+            '${o.dueDate.compareTo(today) < 0 ? "Lejárt" : "Esedékes"}: ${r.name} (${o.dueDate})',
+          );
+        }
       }
+    }
+    if (settings['reminderGoals'] == 'on') {
+      final goalExchanges = await p.goalExchanges();
+      final allocations = await db.select(db.goalAllocations).get();
+      for (final goal in await db.select(db.savingsGoals).get()) {
+        if (goal.deadline.compareTo(soon) > 0 ||
+            await p.isGoalClosed(goal.id)) {
+          continue;
+        }
+        final reserved = allocations
+            .where((row) => row.goalId == goal.id)
+            .fold<int>(
+              0,
+              (total, row) =>
+                  total +
+                  (goalExchanges[row.id]?.targetMinor ?? row.amountMinor),
+            );
+        if (reserved < goal.targetMinor) {
+          addAlert(
+            'goalDeadline:${goal.id}:${goal.deadline}',
+            'Megtakarítási cél: ${goal.name} (${goal.deadline}) · '
+                '${Money.display(goal.targetMinor - reserved, goal.currencyCode)} hiányzik',
+          );
+        }
+      }
+    }
+    if (settings['reminderShortfall'] == 'on') {
+      final forecasts = await InsightsRepository(db).load(now, lead);
+      for (final summary in forecasts.values) {
+        for (final account in summary.accountForecasts.values) {
+          final point = account.project(now, lead).firstShortfall;
+          if (point != null) {
+            addAlert(
+              'accountShortfall:${account.id}:${point.date}',
+              '${account.name}: ${point.date} nap végén várhatóan '
+                  '${Money.display(-point.simulated, account.currency)} hiányzik.',
+            );
+          }
+        }
+      }
+    }
+    if (settings['reminderBudgets'] == 'off') {
+      return messages;
     }
     for (final b in await db.select(db.budgets).get()) {
       if (b.startDate.compareTo(today) > 0 || b.endDate.compareTo(today) < 0) {
         continue;
       }
-      final spent = await p.spent(b);
+      final spent = (await p.budgetUsage(b)).actualMinor;
       final threshold = (await p.options(b))?.threshold ?? 80;
-      if (spent * 100 >= b.amountMinor * threshold) {
-        messages.add(
-          '${b.name}: ${spent >= b.amountMinor ? "keret elérve" : "figyelmeztetési küszöb elérve"}',
+      if (spent != null && spent * 100 >= b.amountMinor * threshold) {
+        final reachedLimit = spent >= b.amountMinor;
+        addAlert(
+          'budget:${b.id}:${reachedLimit ? 'limit' : 'threshold'}',
+          '${b.name}: ${reachedLimit ? "keret elérve" : "figyelmeztetési küszöb elérve"}',
         );
       }
     }

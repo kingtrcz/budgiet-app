@@ -4,6 +4,7 @@ import 'package:drift/drift.dart' show InsertMode;
 
 import '../../../core/money/money.dart';
 import '../../../infrastructure/database/app_database.dart';
+import '../../../infrastructure/database/cloud_sync.dart';
 import '../../accounts/presentation/providers/account_providers.dart';
 import '../../analytics/data/offline_tools.dart';
 
@@ -14,6 +15,8 @@ class SettingsScreen extends ConsumerWidget {
     final db = ref.watch(databaseProvider);
     final sync = ref.watch(cloudSyncProvider);
     final signOut = ref.watch(sessionSignOutProvider);
+    final openDemo = ref.watch(openDemoProvider);
+    final demo = ref.watch(demoControlsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Beállítások')),
       body: StreamBuilder<List<UserSetting>>(
@@ -37,8 +40,56 @@ class SettingsScreen extends ConsumerWidget {
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (openDemo != null)
+                ListTile(
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: const Text('Kipróbálás mintaadatokkal'),
+                  onTap: openDemo,
+                ),
+              if (demo != null) ...[
+                const ListTile(
+                  title: Text('Bemutató mód'),
+                  subtitle: Text(
+                    'A mintaadatok a bemutatóból kilépve törlődnek.',
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.restart_alt),
+                  title: const Text('Mintaadatok visszaállítása'),
+                  onTap: () async {
+                    final reset = await showDialog<bool>(
+                      context: context,
+                      builder: (dialog) => AlertDialog(
+                        title: const Text('Mintaadatok visszaállítása'),
+                        content: const Text(
+                          'A bemutatóban végzett módosítások elvesznek.',
+                        ),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialog, false),
+                            child: const Text('Mégse'),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dialog, true),
+                            child: const Text('Visszaállítás'),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (context.mounted && reset == true) {
+                      demo.reset();
+                    }
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout),
+                  title: const Text('Kilépés a bemutatóból'),
+                  onTap: demo.exit,
+                ),
+              ],
               if (signOut != null)
                 ListTile(
+                  leading: const Icon(Icons.logout),
                   title: const Text('Kijelentkezés'),
                   onTap: () async {
                     try {
@@ -59,6 +110,7 @@ class SettingsScreen extends ConsumerWidget {
                   stream: sync.status.stream,
                   initialData: sync.message,
                   builder: (context, state) => ListTile(
+                    leading: const Icon(Icons.cloud_outlined),
                     title: const Text('Felhőszinkronizáció'),
                     subtitle: Text(state.data ?? sync.message),
                     trailing: IconButton(
@@ -69,6 +121,112 @@ class SettingsScreen extends ConsumerWidget {
                     ),
                   ),
                 ),
+              if (sync != null)
+                StreamBuilder<String>(
+                  stream: sync.status.stream,
+                  initialData: sync.message,
+                  builder: (context, state) {
+                    if (!(state.data ?? '').startsWith(
+                      'Szinkronizációs konfliktus:',
+                    )) {
+                      return const SizedBox.shrink();
+                    }
+                    return Column(
+                      children: [
+                        const Text(
+                          'Eltérő helyi és felhőadatok. Válassz megtartandó példányt. A másik mentésként megmarad.',
+                        ),
+                        for (final keepLocal in [true, false])
+                          TextButton(
+                            onPressed: () async {
+                              final ok = await showDialog<bool>(
+                                context: context,
+                                builder: (c) => AlertDialog(
+                                  title: const Text('Konfliktus feloldása'),
+                                  content: Text(
+                                    keepLocal
+                                        ? 'A helyi adatok kerülnek a felhőbe.'
+                                        : 'A felhőadatok kerülnek erre az eszközre.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, false),
+                                      child: const Text('Mégse'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(c, true),
+                                      child: const Text('Megerősítés'),
+                                    ),
+                                  ],
+                                ),
+                              );
+                              if (ok == true) {
+                                await sync.resolveConflict(
+                                  keepLocal: keepLocal,
+                                );
+                              }
+                            },
+                            child: Text(
+                              keepLocal
+                                  ? 'Helyi példány megtartása'
+                                  : 'Felhőpéldány megtartása',
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              if (sync != null)
+                ListTile(
+                  leading: const Icon(Icons.restore),
+                  title: const Text('Szinkronizációs mentések'),
+                  onTap: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => _SyncBackupsDialog(sync: sync),
+                  ),
+                ),
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: const Text('Megjelenítési név'),
+                subtitle: Text(values['display_name'] ?? 'Nincs megadva'),
+                onTap: () async {
+                  var name = values['display_name'] ?? '';
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: const Text('Megjelenítési név'),
+                      content: TextFormField(
+                        initialValue: name,
+                        maxLength: 80,
+                        onChanged: (v) => name = v,
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(c, true),
+                          child: const Text('Mentés'),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) {
+                    await save('display_name', name.trim());
+                  }
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.notifications_outlined),
+                title: const Text('Értesítési központ'),
+                onTap: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => _AlertsDialog(tools: OfflineTools(db)),
+                ),
+              ),
+              const Divider(),
+              const Text(
+                'Pénznem és árfolyam',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 12),
               const Text('Alapértelmezett pénznem'),
               Wrap(
                 spacing: 8,
@@ -86,9 +244,68 @@ class SettingsScreen extends ConsumerWidget {
                 value: values['alerts'] != 'off',
                 onChanged: (v) => save('alerts', v ? 'on' : 'off'),
               ),
-              const Text('Manuális árfolyamok'),
-              RateEditor(db: db),
+              if (values['alerts'] != 'off')
+                ExpansionTile(
+                  title: const Text('Alkalmazáson belüli emlékeztetők'),
+                  children: [
+                    for (final (key, label, defaultsOn) in const [
+                      (
+                        'reminderPayments',
+                        'Rendszeres kiadások esedékessége',
+                        true,
+                      ),
+                      ('reminderBudgets', 'Költségkeret küszöbe', true),
+                      ('reminderShortfall', 'Várható számlahiány', false),
+                      ('reminderGoals', 'Megtakarítási cél határideje', false),
+                    ])
+                      SwitchListTile(
+                        title: Text(label),
+                        value:
+                            (values[key] ?? (defaultsOn ? 'on' : 'off')) ==
+                            'on',
+                        onChanged: (enabled) =>
+                            save(key, enabled ? 'on' : 'off'),
+                      ),
+                    ListTile(
+                      title: const Text('Előretekintés'),
+                      trailing: DropdownButton<String>(
+                        value:
+                            const [
+                              '1',
+                              '3',
+                              '7',
+                            ].contains(values['reminderLeadDays'])
+                            ? values['reminderLeadDays']
+                            : '7',
+                        items: [
+                          for (final days in ['1', '3', '7'])
+                            DropdownMenuItem(
+                              value: days,
+                              child: Text('$days nap'),
+                            ),
+                        ],
+                        onChanged: (days) {
+                          if (days != null) {
+                            save('reminderLeadDays', days);
+                          }
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 16),
+              const Text(
+                'Manuális árfolyamok',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: RateEditor(db: db),
+                ),
+              ),
               const ListTile(
+                leading: Icon(Icons.storage),
                 title: Text('Adattárolás'),
                 subtitle: Text('Helyi adatbázis'),
               ),
@@ -101,6 +318,228 @@ class SettingsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+class _SyncBackupsDialog extends StatefulWidget {
+  const _SyncBackupsDialog({required this.sync});
+
+  final CloudSync sync;
+
+  @override
+  State<_SyncBackupsDialog> createState() => _SyncBackupsDialogState();
+}
+
+class _SyncBackupsDialogState extends State<_SyncBackupsDialog> {
+  late Future<SyncBackupList> backups = widget.sync.listBackups();
+  bool restoring = false;
+  String? message;
+
+  Future<void> restore(SyncBackup backup) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Mentés visszaállítása'),
+        content: const Text(
+          'A mentés adatai felülírják az eszköz jelenlegi Budgiet-adatait. '
+          'A visszaállítás előtti állapot külön mentésként megmarad. '
+          'A következő szinkronizáció a felhőpéldányt is frissítheti.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialog, false),
+            child: const Text('Mégse'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, true),
+            child: const Text('Visszaállítás'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    setState(() {
+      restoring = true;
+      message = null;
+    });
+    try {
+      await widget.sync.restoreBackup(backup);
+      if (mounted) {
+        setState(() {
+          message = 'A mentés visszaállt.';
+          backups = widget.sync.listBackups();
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          message = error is StateError
+              ? 'A visszaállítás sikertelen. ${error.message}'
+              : 'A mentés nem tölthető be vagy sérült.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => restoring = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Szinkronizációs mentések'),
+    content: SizedBox(
+      width: 360,
+      child: FutureBuilder<SyncBackupList>(
+        future: backups,
+        builder: (context, snapshot) {
+          final result = snapshot.data;
+          if (snapshot.hasError) {
+            return const Text('A mentések nem tölthetők be.');
+          }
+          if (result == null) {
+            return const LinearProgressIndicator();
+          }
+          return SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (message != null) Text(message!),
+                if (!result.cloudAvailable)
+                  const Text('A felhőmentések jelenleg nem érhetők el.'),
+                if (result.items.isEmpty) const Text('Nincs elérhető mentés.'),
+                for (final backup in result.items)
+                  ListTile(
+                    leading: Icon(
+                      backup.cloud ? Icons.cloud_outlined : Icons.phone_android,
+                    ),
+                    title: Text(backup.cloud ? 'Felhőmentés' : 'Helyi mentés'),
+                    subtitle: Text(
+                      backup.createdAt?.toLocal().toString().substring(0, 19) ??
+                          'Ismeretlen időpont',
+                    ),
+                    trailing: TextButton(
+                      onPressed: restoring ? null : () => restore(backup),
+                      child: const Text('Visszaállítás'),
+                    ),
+                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: restoring ? null : () => Navigator.pop(context),
+        child: const Text('Bezárás'),
+      ),
+    ],
+  );
+}
+
+class _AlertsDialog extends StatefulWidget {
+  const _AlertsDialog({required this.tools});
+
+  final OfflineTools tools;
+
+  @override
+  State<_AlertsDialog> createState() => _AlertsDialogState();
+}
+
+class _AlertsDialogState extends State<_AlertsDialog> {
+  late Future<List<FinancialAlert>> alerts;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    alerts = widget.tools.financialAlerts(DateTime.now());
+  }
+
+  Future<void> markRead(Iterable<FinancialAlert> selected) async {
+    setState(() => saving = true);
+    try {
+      await widget.tools.markAlertsRead(selected);
+      if (!mounted) {
+        return;
+      }
+      setState(() => alerts = widget.tools.financialAlerts(DateTime.now()));
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Az olvasott állapot mentése sikertelen.'),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<FinancialAlert>>(
+    future: alerts,
+    builder: (context, snapshot) {
+      final messages = snapshot.data ?? const <FinancialAlert>[];
+      final unread = messages.where((message) => !message.isRead).length;
+      return AlertDialog(
+        title: Text(
+          snapshot.hasData
+              ? 'Pénzügyi értesítések ($unread olvasatlan)'
+              : 'Pénzügyi értesítések',
+        ),
+        content: SizedBox(
+          width: 350,
+          child: snapshot.hasError
+              ? const Text('Betöltési hiba.')
+              : !snapshot.hasData
+              ? const LinearProgressIndicator()
+              : messages.isEmpty
+              ? const Text('Nincs aktuális értesítés.')
+              : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final message in messages)
+                        ListTile(
+                          title: Text(message.message),
+                          subtitle: Text(
+                            message.isRead ? 'Olvasott' : 'Olvasatlan',
+                          ),
+                          trailing: message.isRead
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Megjelölés olvasottként',
+                                  icon: const Icon(Icons.done),
+                                  onPressed: saving
+                                      ? null
+                                      : () => markRead([message]),
+                                ),
+                        ),
+                    ],
+                  ),
+                ),
+        ),
+        actions: [
+          if (unread > 0)
+            TextButton(
+              onPressed: saving ? null : () => markRead(messages),
+              child: const Text('Összes megjelölése olvasottként'),
+            ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Bezárás'),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class RateEditor extends StatefulWidget {

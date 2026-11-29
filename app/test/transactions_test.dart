@@ -188,10 +188,45 @@ void main() {
           .length,
       2,
     );
+    Future<void> refundSplit(int amount, String description) => repo.save(
+      type: 'refund',
+      accountId: 'a',
+      refundOf: split.id,
+      amount: amount,
+      description: description,
+      date: '2026-11-26',
+    );
+    await refundSplit(1001, 'Partial split refund');
+    final partial = (await repo.watch().first).singleWhere(
+      (t) => t.description == 'Partial split refund',
+    );
+    Future<Map<String, int>> breakdown(String id) async => {
+      for (final row in await db.select(db.transactionCategories).get())
+        if (row.transactionId == id) row.categoryId: row.amountMinor,
+    };
+    expect(await breakdown(partial.id), {'food': 601, 'housing': 400});
+    await repo.setDeleted(partial.id, true);
+    await refundSplit(5000, 'Full split refund');
+    await expectLater(repo.setDeleted(partial.id, false), throwsStateError);
+    final full = (await repo.watch().first).singleWhere(
+      (t) => t.description == 'Full split refund',
+    );
+    expect(await breakdown(full.id), {'food': 3000, 'housing': 2000});
+    await repo.setDeleted(full.id, true);
+    await repo.setDeleted(partial.id, false);
+    await refundSplit(3999, 'Remaining split refund');
+    final remaining = (await repo.watch().first).singleWhere(
+      (t) => t.description == 'Remaining split refund',
+    );
+    expect(await breakdown(remaining.id), {'food': 2399, 'housing': 1600});
+    await repo.setDeleted(remaining.id, true);
+    await repo.setDeleted(partial.id, true);
     await repo.setDeleted(split.id, true);
     expect(
-      (await db.select(db.transactionRevisions).get()).single.transactionId,
-      split.id,
+      (await db.select(db.transactionRevisions).get()).where(
+        (row) => row.transactionId == split.id,
+      ),
+      hasLength(1),
     );
   });
 }

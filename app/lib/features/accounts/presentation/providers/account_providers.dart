@@ -8,6 +8,10 @@ import '../../../../infrastructure/database/app_database.dart';
 import '../../data/account_repository.dart';
 import '../../domain/account.dart';
 
+final openDemoProvider = Provider<void Function()?>((ref) => null);
+final demoControlsProvider =
+    Provider<({void Function() exit, void Function() reset})?>((ref) => null);
+
 final sessionUidProvider = Provider<String?>((ref) => null);
 final sessionSignOutProvider = Provider<Future<void> Function()?>(
   (ref) => null,
@@ -34,6 +38,11 @@ final accountRepositoryProvider = Provider<AccountRepository>(
 final accountsProvider = StreamProvider<List<FinancialAccount>>(
   (ref) => ref.watch(accountRepositoryProvider).watch(),
 );
+
+final manualRatesProvider = StreamProvider<List<ManualRate>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db.select(db.manualRates).watch();
+});
 
 final syncInstances = <AppDatabase, CloudSync>{};
 final cloudSyncProvider = Provider<CloudSync?>(
