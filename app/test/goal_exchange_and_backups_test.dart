@@ -140,4 +140,67 @@ void main() {
     expect((await sync.listBackups()).items, hasLength(1));
     expect((await accounts.list()).single.balance, 10000);
   });
+
+  for (final kind in [
+    'malformed JSON',
+    'unknown schema',
+    'broken foreign key',
+  ]) {
+    test('Restore rejects $kind without changing data or backup', () async {
+      final original = await sync.snapshot();
+      final data = jsonDecode(original) as Map<String, dynamic>;
+      if (kind == 'unknown schema') {
+        data['unknown_table'] = [];
+      } else if (kind == 'broken foreign key') {
+        final account =
+            (data['accounts'] as List).single as Map<String, dynamic>;
+        account['currency_code'] = 'MISSING';
+      }
+      final backup = kind == 'malformed JSON' ? '{' : jsonEncode(data);
+      await db
+          .into(db.userSettings)
+          .insert(
+            UserSettingsCompanion.insert(
+              key: CloudSync.backupKey,
+              value: backup,
+            ),
+          );
+      await sync.remember(original);
+
+      await expectLater(
+        sync.restoreBackup(const SyncBackup(CloudSync.backupKey, cloud: false)),
+        throwsA(anyOf(isA<FormatException>(), isA<StateError>())),
+      );
+      expect(await sync.snapshot(), original);
+      expect(await sync.baseline(), original);
+      final settings = await db.select(db.userSettings).get();
+      expect(
+        settings.singleWhere((row) => row.key == CloudSync.backupKey).value,
+        backup,
+      );
+      expect((await sync.listBackups()).items, hasLength(1));
+      expect(
+        settings.any((row) => row.key == CloudSync.restorePendingKey),
+        isFalse,
+      );
+    });
+  }
+
+  test(
+    'Snapshot replacement rolls back when the session ends before commit',
+    () async {
+      final original = await sync.snapshot();
+      final data = jsonDecode(original) as Map<String, dynamic>;
+      final account = (data['accounts'] as List).single as Map<String, dynamic>;
+      account['name'] = 'Remote replacement';
+      await sync.remember(original);
+
+      await expectLater(
+        sync.replace(jsonEncode(data), canCommit: () => false),
+        throwsStateError,
+      );
+      expect(await sync.snapshot(), original);
+      expect(await sync.baseline(), original);
+    },
+  );
 }

@@ -5,14 +5,18 @@ import 'package:drift/drift.dart' show InsertMode;
 import '../../../core/money/money.dart';
 import '../../../infrastructure/database/app_database.dart';
 import '../../../infrastructure/database/cloud_sync.dart';
+import '../../../infrastructure/database/reference_exchange_rates.dart';
 import '../../accounts/presentation/providers/account_providers.dart';
 import '../../analytics/data/offline_tools.dart';
+import '../../reminders/device_reminders.dart';
+import '../../reminders/reminder_schedule.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final db = ref.watch(databaseProvider);
+    final deviceReminders = ref.watch(deviceRemindersProvider);
     final sync = ref.watch(cloudSyncProvider);
     final signOut = ref.watch(sessionSignOutProvider);
     final openDemo = ref.watch(openDemoProvider);
@@ -114,6 +118,7 @@ class SettingsScreen extends ConsumerWidget {
                     title: const Text('Felhőszinkronizáció'),
                     subtitle: Text(state.data ?? sync.message),
                     trailing: IconButton(
+                      tooltip: 'Szinkronizálás indítása',
                       icon: const Icon(Icons.sync),
                       onPressed: () async {
                         await sync.sync();
@@ -244,6 +249,43 @@ class SettingsScreen extends ConsumerWidget {
                 value: values['alerts'] != 'off',
                 onChanged: (v) => save('alerts', v ? 'on' : 'off'),
               ),
+              if (deviceReminders != null)
+                SwitchListTile(
+                  title: const Text('Készülékértesítések'),
+                  subtitle: const Text(
+                    'Közelgő rendszeres kiadások és célhatáridők.',
+                  ),
+                  value: values[deviceRemindersKey] == 'on',
+                  onChanged: (enabled) async {
+                    try {
+                      if (enabled && !await deviceReminders.enable()) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text(
+                                'A készülék nem engedélyezte az értesítéseket.',
+                              ),
+                            ),
+                          );
+                        }
+                        return;
+                      }
+                      if (context.mounted) {
+                        await save(deviceRemindersKey, enabled ? 'on' : 'off');
+                      }
+                    } catch (_) {
+                      if (context.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'Az értesítések beállítása sikertelen.',
+                            ),
+                          ),
+                        );
+                      }
+                    }
+                  },
+                ),
               if (values['alerts'] != 'off')
                 ExpansionTile(
                   title: const Text('Alkalmazáson belüli emlékeztetők'),
@@ -551,9 +593,88 @@ class RateEditor extends StatefulWidget {
 
 class _RateEditorState extends State<RateEditor> {
   String source = 'EUR', target = 'HUF', rate = '';
+  late final references = ReferenceExchangeRates(widget.db);
+  late Future<ReferenceRates?> available = references.cached();
+  bool updating = false;
+  String? referenceMessage;
+
+  Future<void> refreshReference({bool? enabled}) async {
+    setState(() {
+      updating = true;
+      referenceMessage = null;
+    });
+    try {
+      if (enabled != null) {
+        await references.setEnabled(enabled);
+      }
+      if (enabled != false) {
+        final latest = await references.refresh(force: enabled == null);
+        if (mounted) {
+          setState(() => available = Future.value(latest));
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => referenceMessage = 'A frissítés sikertelen. A meglévő árfolyamok továbbra is elérhetők.',
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => updating = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Column(
     children: [
+      FutureBuilder<bool>(
+        future: references.enabled,
+        builder: (context, snapshot) => SwitchListTile(
+          title: const Text('EKB referenciaárfolyam'),
+          subtitle: const Text(
+            'A becslésekhez. Hiányzó párnál a kézi árfolyam érvényes.',
+          ),
+          value: snapshot.data ?? false,
+          onChanged: updating || !snapshot.hasData
+              ? null
+              : (enabled) => refreshReference(enabled: enabled),
+        ),
+      ),
+      FutureBuilder<ReferenceRates?>(
+        future: available,
+        builder: (context, snapshot) {
+          final entry = snapshot.data;
+          if (entry == null) {
+            return const Text('Nincs mentett EKB-jegyzés.');
+          }
+          final date = entry.date.toIso8601String().substring(0, 10);
+          final fetched = entry.fetchedAt
+              .toLocal()
+              .toIso8601String()
+              .substring(0, 16)
+              .replaceFirst('T', ' ');
+          final sample = entry.convert(
+            Money.parse('1', source),
+            source,
+            target,
+          );
+          return Text(
+            'EKB · Jegyzés: $date · Letöltve: $fetched\n'
+            '${sample == null ? '$source / $target: nincs EKB-jegyzés' : '1 $source ≈ ${Money.display(sample, target)}'}',
+          );
+        },
+      ),
+      TextButton.icon(
+        onPressed: updating ? null : () => refreshReference(),
+        icon: const Icon(Icons.refresh),
+        label: const Text('EKB-árfolyam frissítése'),
+      ),
+      if (updating) const LinearProgressIndicator(),
+      if (referenceMessage != null) Text(referenceMessage!),
+      const Divider(),
+
       for (final isSource in [true, false])
         DropdownButton<String>(
           value: isSource ? source : target,

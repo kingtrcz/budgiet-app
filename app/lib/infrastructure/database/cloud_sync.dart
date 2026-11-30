@@ -6,9 +6,13 @@ import 'package:drift/drift.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../features/reminders/reminder_schedule.dart'
+    show deviceRemindersKey;
 import 'app_database.dart';
 import 'goal_exchange.dart';
 import 'manual_exchange_rates.dart';
+import 'reference_exchange_rates.dart' show referenceCacheKey;
+import 'sync_decision.dart';
 
 class SyncBackup {
   const SyncBackup(this.id, {required this.cloud, this.createdAt});
@@ -130,7 +134,11 @@ class CloudSync {
       key == backupKey || key.startsWith(backupPrefix);
 
   static bool _internalKey(String key) =>
-      key == baselineKey || key == restorePendingKey || _isBackupKey(key);
+      key == baselineKey ||
+      key == restorePendingKey ||
+      key == referenceCacheKey ||
+      key == deviceRemindersKey ||
+      _isBackupKey(key);
 
   Future<bool> _restorePending() async =>
       (await (db.select(db.userSettings)
@@ -139,10 +147,16 @@ class CloudSync {
       null;
 
   Future<void> _acknowledgeCloud(String payload) => db.transaction(() async {
+    if (!_sessionActive) {
+      return;
+    }
     await remember(payload);
     await (db.delete(
       db.userSettings,
     )..where((row) => row.key.equals(restorePendingKey))).go();
+    if (!_sessionActive) {
+      throw StateError('A szinkronizációs munkamenet lezárult.');
+    }
   });
 
   Future<List<UserSetting>> _localBackups() async =>
@@ -256,9 +270,16 @@ class CloudSync {
         throw StateError('A mentés már nem érhető el.');
       }
       final current = await snapshot();
+      if (stopped || (backup.cloud && !_sessionActive)) {
+        throw StateError('A szinkronizációs munkamenet lezárult.');
+      }
       if (current != payload) {
         await _saveLocalBackup(current);
-        await replace(payload, updateBaseline: false);
+        await replace(
+          payload,
+          updateBaseline: false,
+          canCommit: () => !stopped && (!backup.cloud || _sessionActive),
+        );
         await db
             .into(db.userSettings)
             .insert(
@@ -267,13 +288,24 @@ class CloudSync {
                 value: 'true',
               ),
             );
+        if (stopped || (backup.cloud && !_sessionActive)) {
+          throw StateError('A szinkronizációs munkamenet lezárult.');
+        }
       }
     });
     report('Mentés visszaállítva. A változás szinkronizálásra vár.');
   }
 
-  Future<void> replace(String payload, {bool updateBaseline = true}) =>
-      db.transaction(() => _replace(payload, updateBaseline: updateBaseline));
+  Future<void> replace(
+    String payload, {
+    bool updateBaseline = true,
+    bool Function()? canCommit,
+  }) => db.transaction(() async {
+    await _replace(payload, updateBaseline: updateBaseline);
+    if (canCommit != null && !canCommit()) {
+      throw StateError('A szinkronizációs munkamenet lezárult.');
+    }
+  });
 
   Future<void> _replace(String payload, {required bool updateBaseline}) async {
     final data = jsonDecode(payload) as Map<String, dynamic>;
@@ -281,6 +313,11 @@ class CloudSync {
       throw StateError('Invalid snapshot schema');
     }
     final backups = await _localBackups();
+    final deviceSettings =
+        await (db.select(db.userSettings)..where(
+              (row) => row.key.isIn([referenceCacheKey, deviceRemindersKey]),
+            ))
+            .get();
     final previousBaseline = updateBaseline ? null : await baseline();
     await db.customStatement('PRAGMA defer_foreign_keys = ON');
     for (final table in tables.reversed) {
@@ -328,6 +365,9 @@ class CloudSync {
     await _validateGoalExchanges();
     for (final backup in backups) {
       await db.into(db.userSettings).insert(backup);
+    }
+    for (final setting in deviceSettings) {
+      await db.into(db.userSettings).insert(setting);
     }
     if (updateBaseline) {
       await remember(payload);
@@ -442,7 +482,7 @@ class CloudSync {
           .get(const GetOptions(source: Source.server))
           .timeout(const Duration(seconds: 15));
       final cloud = remote.data()?['payload'] as String?;
-      if (stopped ||
+      if (!_sessionActive ||
           cloud == null ||
           remote.data()?['schema'] != 7 ||
           cloud == local.$1 ||
@@ -451,12 +491,12 @@ class CloudSync {
         throw StateError('No current conflict');
       }
       if (keepLocal) {
-        if (utf8.encode(local.$1).length > 750000) {
+        if (!canUploadSnapshot(local.$1)) {
           throw StateError('Snapshot too large');
         }
         await FirebaseFirestore.instance.runTransaction((tx) async {
           final latest = await tx.get(doc);
-          if (stopped ||
+          if (!_sessionActive ||
               latest.data()?['payload'] != cloud ||
               latest.data()?['schema'] != 7) {
             throw StateError('Cloud changed');
@@ -473,16 +513,17 @@ class CloudSync {
             'updatedAt': FieldValue.serverTimestamp(),
           });
         }, timeout: const Duration(seconds: 15));
-        if (!stopped) {
+        if (_sessionActive) {
           await _acknowledgeCloud(local.$1);
         }
       } else {
         await db.transaction(() async {
-          if (stopped || await snapshot() != local.$1) {
+          final current = await snapshot();
+          if (!_sessionActive || current != local.$1) {
             throw StateError('Local changed');
           }
           await _saveLocalBackup(local.$1);
-          await replace(cloud);
+          await replace(cloud, canCommit: () => _sessionActive);
         });
       }
       report('Konfliktus feloldva; a másik példány mentése megmaradt.');
@@ -496,14 +537,12 @@ class CloudSync {
   Future<void> _run() async {
     report('Szinkronizálás…');
     try {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user == null || user.uid != uid || !user.emailVerified) {
-        throw StateError('Invalid session');
-      }
+      if (!_sessionActive) return;
       final local = await db.transaction(
         () async =>
             (await snapshot(), await baseline(), await _restorePending()),
       );
+      if (!_sessionActive) return;
       final doc = FirebaseFirestore.instance
           .collection('users')
           .doc(uid)
@@ -512,55 +551,67 @@ class CloudSync {
       final remote = await doc
           .get(const GetOptions(source: Source.server))
           .timeout(const Duration(seconds: 15));
-      if (stopped) return;
+      if (!_sessionActive) return;
       final data = remote.data();
       if (data != null && data['schema'] != 7) {
         throw StateError('Unsupported schema');
       }
       final cloud = data?['payload'] as String?;
-      final base = local.$2;
-      if (cloud == local.$1) {
-        await _acknowledgeCloud(local.$1);
-      } else if (cloud != null &&
-          !local.$3 &&
-          (local.$1 == base || (base == null && _empty(local.$1)))) {
-        await db.transaction(() async {
-          if (stopped || await snapshot() != local.$1) {
-            throw StateError('Local changed');
-          }
-          await replace(cloud);
-        });
-      } else if (cloud == base) {
-        if (utf8.encode(local.$1).length > 750000) {
-          report(
-            'A felhőmentés méretkorlátja elérve. A helyi adatok megmaradtak.',
-          );
-          return;
-        }
-        await FirebaseFirestore.instance.runTransaction((tx) async {
-          final latest = await tx.get(doc);
-          if (stopped ||
-              latest.data()?['payload'] != cloud ||
-              (latest.exists && latest.data()?['schema'] != 7)) {
-            throw StateError('Cloud changed');
-          }
-          tx.set(doc, {
-            'schema': 7,
-            'payload': local.$1,
-            'updatedAt': FieldValue.serverTimestamp(),
+      switch (decideSnapshotSync(
+        local: local.$1,
+        cloud: cloud,
+        baseline: local.$2,
+        restorePending: local.$3,
+        isPristine: () => _empty(local.$1),
+      )) {
+        case SyncDecision.acknowledge:
+          await _acknowledgeCloud(local.$1);
+        case SyncDecision.download:
+          await db.transaction(() async {
+            final current = await snapshot();
+            if (!_sessionActive || current != local.$1) {
+              throw StateError('Local snapshot or session changed');
+            }
+            await replace(cloud!, canCommit: () => _sessionActive);
           });
-        }, timeout: const Duration(seconds: 15));
-        if (!stopped) await _acknowledgeCloud(local.$1);
-      } else {
-        report('Szinkronizációs konfliktus: mindkét példány megmaradt.');
-        return;
+        case SyncDecision.upload:
+          if (!canUploadSnapshot(local.$1)) {
+            report(
+              'A felhőmentés méretkorlátja elérve. A helyi adatok megmaradtak.',
+            );
+            return;
+          }
+          await FirebaseFirestore.instance.runTransaction((tx) async {
+            final latest = await tx.get(doc);
+            if (!_sessionActive ||
+                latest.data()?['payload'] != cloud ||
+                (latest.exists && latest.data()?['schema'] != 7)) {
+              throw StateError('Cloud snapshot or session changed');
+            }
+            tx.set(doc, {
+              'schema': 7,
+              'payload': local.$1,
+              'updatedAt': FieldValue.serverTimestamp(),
+            });
+          }, timeout: const Duration(seconds: 15));
+          if (!_sessionActive) return;
+          await _acknowledgeCloud(local.$1);
+        case SyncDecision.conflict:
+          report('Szinkronizációs konfliktus: mindkét példány megmaradt.');
+          return;
       }
+      if (!_sessionActive) return;
       report(
         'Utolsó sikeres szinkronizáció: ${DateTime.now().toLocal().toString().substring(0, 16)}',
       );
     } catch (_) {
       report('Szinkronizáció nem sikerült. A helyi adatok megmaradtak.');
     }
+  }
+
+  bool get _sessionActive {
+    final user = FirebaseAuth.instance.currentUser;
+    return !stopped && user != null && user.uid == uid && user.emailVerified;
   }
 
   static bool _empty(String payload) {

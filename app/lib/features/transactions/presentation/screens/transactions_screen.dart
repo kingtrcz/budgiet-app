@@ -126,6 +126,7 @@ class _TransactionsScreenState extends ConsumerState<TransactionsScreen> {
             ),
             if (dateFilter != null)
               IconButton(
+                tooltip: 'Dátumszűrő törlése',
                 onPressed: () => setState(() => dateFilter = null),
                 icon: const Icon(Icons.clear),
               ),

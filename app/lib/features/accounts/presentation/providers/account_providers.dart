@@ -2,9 +2,11 @@ import 'dart:async';
 
 import '../../../../infrastructure/database/cloud_sync.dart';
 
+import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../infrastructure/database/app_database.dart';
+import '../../../../infrastructure/database/reference_exchange_rates.dart';
 import '../../data/account_repository.dart';
 import '../../domain/account.dart';
 
@@ -42,6 +44,16 @@ final accountsProvider = StreamProvider<List<FinancialAccount>>(
 final manualRatesProvider = StreamProvider<List<ManualRate>>((ref) {
   final db = ref.watch(databaseProvider);
   return db.select(db.manualRates).watch();
+});
+
+final referenceRateSettingsProvider = StreamProvider<List<UserSetting>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return (db.select(db.userSettings)..where(
+        (row) =>
+            row.key.equals(referenceCacheKey) |
+            row.key.equals(ReferenceExchangeRates.modeKey),
+      ))
+      .watch();
 });
 
 final syncInstances = <AppDatabase, CloudSync>{};

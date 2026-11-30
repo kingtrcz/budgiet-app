@@ -742,6 +742,12 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                   minHeight: 8,
                 ),
               ],
+              if (projected != null && projected > b.amountMinor)
+                Text(
+                  'Várható túllépés: ${Money.display(projected - b.amountMinor, b.currencyCode)}. '
+                  'A Naptárban ellenőrizheted a közelgő rendszeres kiadásokat.',
+                  style: const TextStyle(color: AppTheme.expense),
+                ),
               if (projected != null)
                 Text(
                   'Várható felhasználás: ${Money.display(projected, b.currencyCode)} / $limit',
@@ -898,6 +904,12 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
               Text(
                 'Hátralévő: ${Money.display((g.targetMinor - reserved).clamp(0, g.targetMinor).toInt(), g.currencyCode)}',
               ),
+              if (!closed && reserved >= g.targetMinor)
+                const Text('Elérted a megtakarítási célodat!')
+              else if (!closed &&
+                  reserved > 0 &&
+                  reserved >= (g.targetMinor + 1) ~/ 2)
+                const Text('A megtakarítási cél felét már elérted.'),
               if (!closed && reserved < g.targetMinor) ...[
                 Text(
                   g.deadline.compareTo(today) <= 0
@@ -1050,6 +1062,7 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(manualRatesProvider, (_, next) => refresh());
+    ref.listen(referenceRateSettingsProvider, (_, next) => refresh());
     ref.listen(accountsProvider, (_, next) {
       refresh();
     });
@@ -1069,7 +1082,11 @@ class _PlanningScreenState extends ConsumerState<PlanningScreen> {
                 ),
               ),
             ),
-            IconButton(onPressed: refresh, icon: const Icon(Icons.refresh)),
+            IconButton(
+              tooltip: 'Pénzügyi terv frissítése',
+              onPressed: refresh,
+              icon: const Icon(Icons.refresh),
+            ),
           ],
         ),
         Expanded(

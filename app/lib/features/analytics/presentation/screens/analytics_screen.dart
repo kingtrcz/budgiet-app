@@ -1,3 +1,7 @@
+import 'dart:async';
+
+import '../../../../infrastructure/database/reference_exchange_rates.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -11,6 +15,7 @@ import '../../../demo/demo_data.dart' show demoScenarioName;
 import '../../../planning/data/planning_repository.dart';
 import '../../../transactions/presentation/providers/transaction_providers.dart';
 import '../../data/insights.dart';
+import '../../data/spending_estimate.dart';
 
 final _reserveProvider = StreamProvider<Map<String, int>>((ref) {
   return OfflineTools(ref.watch(databaseProvider)).watchForecastReserves();
@@ -223,6 +228,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
 
   late Future<Map<String, CurrencySummary>> data;
   Future<List<WealthPoint>>? wealth;
+  Future<SpendingEstimate>? spendingEstimate;
   late final InsightsRepository repo;
   late DateTime forecastStart;
   @override
@@ -230,6 +236,22 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     super.initState();
     repo = InsightsRepository(ref.read(databaseProvider));
     data = load();
+    if (widget.dashboard) {
+      unawaited(refreshReferenceOnOpen());
+    }
+  }
+
+  Future<void> refreshReferenceOnOpen() async {
+    final references = ReferenceExchangeRates(repo.db);
+    try {
+      if (await references.enabled &&
+          mounted &&
+          ref.read(demoControlsProvider) == null) {
+        await references.refresh();
+      }
+    } catch (_) {
+      // Cached or manual rates remain available if the feed cannot be reached.
+    }
   }
 
   Future<Map<String, CurrencySummary>> load() async {
@@ -237,6 +259,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     forecastStart = now;
     if (!widget.dashboard) {
       wealth = repo.wealthHistory(now);
+      spendingEstimate = estimateVariableSpending(repo.db, now);
     }
     final start = DateTime(now.year, now.month + monthOffset);
     final end = monthOffset == 0
@@ -459,6 +482,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       ref.watch(_reserveProvider);
     }
     ref.listen(manualRatesProvider, (_, next) => refresh());
+    ref.listen(referenceRateSettingsProvider, (_, next) => refresh());
     ref.listen(accountsProvider, (_, next) {
       refresh();
     });
@@ -485,7 +509,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   fit: BoxFit.contain,
                 ),
               ),
-            IconButton(onPressed: refresh, icon: const Icon(Icons.refresh)),
+            IconButton(
+              tooltip: widget.dashboard
+                  ? 'Áttekintés frissítése'
+                  : 'Elemzések frissítése',
+              onPressed: refresh,
+              icon: const Icon(Icons.refresh),
+            ),
           ],
         ),
         Padding(
@@ -569,6 +599,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   if (snapshot.connectionState == ConnectionState.done)
                     monthlyReview(values),
                   wealthCard(),
+                  spendingEstimateCard(),
                   FutureBuilder<String>(
                     future: combined(values),
                     builder: (context, snap) => Text(
@@ -1056,7 +1087,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
       }
       total += amount;
     }
-    return 'Átváltott nettó egyenleg (manuális árfolyam): ${Money.format(total, target)} $target';
+    return 'Átváltott nettó egyenleg: ${Money.format(total, target)} $target';
   }
 
   Widget accountForecastCard(Map<String, CurrencySummary> values) {
@@ -1331,6 +1362,61 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     ];
   }
 
+  Widget spendingEstimateCard() => Card(
+    child: ExpansionTile(
+      title: const Text('Változó kiadások havi becslése'),
+      subtitle: const Text('A következő hónap tervezéséhez'),
+      childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FutureBuilder<SpendingEstimate>(
+          future: spendingEstimate,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Text('A költési becslés nem tölthető be.');
+            }
+            final estimate = snapshot.data;
+            if (estimate == null) {
+              return const LinearProgressIndicator();
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Felhasznált időszak: ${estimate.start} – ${estimate.end}',
+                ),
+                const Text(
+                  'Három lezárt hónap átlaga, pénznemenként. '
+                  'A rendszeres tételek külön szerepelnek az egyenleg-előrejelzésben.',
+                ),
+                if (estimate.byCurrency.isEmpty)
+                  const Text(
+                    'A becsléshez legalább három lezárt hónapnyi számlaelőzmény szükséges.',
+                  ),
+                for (final currency in estimate.byCurrency.entries) ...[
+                  const Divider(),
+                  Text(
+                    currency.key,
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  if (currency.value.isEmpty)
+                    Text(
+                      'Rögzített változó költés: ${Money.display(0, currency.key)}',
+                    ),
+                  for (final category in currency.value.entries)
+                    simulationAmount(
+                      category.key,
+                      Money.display(category.value, currency.key),
+                    ),
+                ],
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+
   Widget wealthCard() => Card(
     child: ExpansionTile(
       title: const Text('Nettó vagyon alakulása'),
@@ -1540,7 +1626,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
               expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const Text(
-                  'Az aznapi tételeket összegezve, nap végi egyenleggel.',
+                  'Az aznapi tételek összevont, nap végi egyenlege látszik. '
+                  'Azonos napi vásárlás előtt ellenőrizd, hogy a jóváírás már megérkezett-e.',
                 ),
                 for (final day in result.timeline)
                   ListTile(

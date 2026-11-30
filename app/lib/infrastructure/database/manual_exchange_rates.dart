@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 
 import '../../core/money/money.dart';
 import 'app_database.dart';
+import 'reference_exchange_rates.dart';
 
 class ManualExchangeRates {
   ManualExchangeRates(this.db);
@@ -65,6 +66,14 @@ class ManualExchangeRates {
   Future<int?> converted(int amount, String source, String target) async {
     if (source == target || amount == 0) {
       return amount;
+    }
+    final references = ReferenceExchangeRates(db);
+    if (await references.enabled) {
+      final reference = await references.cached();
+      final value = reference?.convert(amount, source, target);
+      if (value != null) {
+        return value;
+      }
     }
     final quote = await find(source, target);
     return quote == null
