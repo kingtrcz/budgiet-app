@@ -33,6 +33,19 @@ void main() {
       );
       expect(summary.balance, 8000000);
       expect(planned.firstShortfall?.date, '2026-12-03');
+      expect(planned.firstShortfall?.simulated, -500000);
+      expect(planned.timeline.last.simulated, 21500000);
+
+      final afterPayday = (await OfflineTools(demo)
+          .restoreScenario('Monitor fizetés után', 'HUF'))!;
+      final laterPurchase = ForecastComparison(
+        start: now,
+        days: 30,
+        summary: summary,
+        events: afterPayday,
+      );
+      expect(laterPurchase.firstShortfall, isNull);
+      expect(laterPurchase.timeline.last.simulated, 21500000);
       expect(baseline.earliestAffordableDate(3000000), '2026-12-07');
       expect(await LocalAccountRepository(other).list(), isEmpty);
     },

@@ -95,6 +95,9 @@ class SettingsScreen extends ConsumerWidget {
                 ListTile(
                   leading: const Icon(Icons.logout),
                   title: const Text('Kijelentkezés'),
+                  subtitle: const Text(
+                    'A fiók helyi adatai és felhőmentései megmaradnak.',
+                  ),
                   onTap: () async {
                     try {
                       await signOut();

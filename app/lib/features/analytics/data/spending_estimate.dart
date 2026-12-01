@@ -4,12 +4,18 @@ import '../../../infrastructure/database/app_database.dart';
 import '../../planning/data/planning_repository.dart';
 
 class SpendingEstimate {
-  const SpendingEstimate(this.start, this.end, this.byCurrency);
+  const SpendingEstimate(
+    this.start,
+    this.end,
+    this.byCurrency, {
+    this.insufficientHistory = const {},
+  });
 
   final String start;
   final String end;
   // A currency is present only if an account existed at the start of the window.
   final Map<String, Map<String, int>> byCurrency;
+  final Set<String> insufficientHistory;
 }
 
 Future<SpendingEstimate> estimateVariableSpending(
@@ -55,8 +61,9 @@ Future<SpendingEstimate> estimateVariableSpending(
         },
       )
       .get();
+  final accounts = await db.select(db.accounts).get();
   final estimates = <String, Map<String, int>>{
-    for (final account in await db.select(db.accounts).get())
+    for (final account in accounts)
       if (account.createdAt <= firstMonth.millisecondsSinceEpoch)
         account.currencyCode: <String, int>{},
   };
@@ -78,5 +85,13 @@ Future<SpendingEstimate> estimateVariableSpending(
       estimates[currency.key]![category.key] = net > 0 ? (net + 1) ~/ 3 : 0;
     }
   }
-  return SpendingEstimate(firstDay, lastDay, estimates);
+  final insufficientHistory =
+      accounts.map((account) => account.currencyCode).toSet()
+        ..removeAll(estimates.keys);
+  return SpendingEstimate(
+    firstDay,
+    lastDay,
+    estimates,
+    insufficientHistory: insufficientHistory,
+  );
 });

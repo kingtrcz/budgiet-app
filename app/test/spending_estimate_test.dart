@@ -83,5 +83,67 @@ void main() {
     expect(result.byCurrency['HUF']?.values, unorderedEquals([67, 133]));
     expect(result.byCurrency['EUR']?.values, [100]);
     expect(result.byCurrency.containsKey('USD'), isFalse);
+    expect(result.insufficientHistory, {'USD'});
   });
+
+  test(
+    'Closed months average to 45000 HUF and exclude internal transfers',
+    () async {
+      final db = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(db.close);
+      final accounts = LocalAccountRepository(db);
+      await withClock(Clock.fixed(DateTime(2026, 7, 31)), () async {
+        for (final (id, currency) in [
+          ('main', 'HUF'),
+          ('cash', 'HUF'),
+          ('zero', 'EUR'),
+        ]) {
+          await accounts.save(
+            FinancialAccount(
+              id: id,
+              name: id,
+              type: 'cash',
+              currency: currency,
+              balance: 50000000,
+            ),
+          );
+        }
+      });
+      final repo = TransactionRepository(db);
+      for (final (date, amount) in [
+        ('2026-07-31', 9000),
+        ('2026-08-01', 3000000),
+        ('2026-09-15', 4500000),
+        ('2026-10-31', 6000000),
+        ('2026-11-01', 9000),
+      ]) {
+        await repo.save(
+          type: 'expense',
+          accountId: 'main',
+          categoryId: 'food',
+          amount: amount,
+          description: 'Food',
+          date: date,
+        );
+      }
+      await repo.save(
+        type: 'transfer',
+        accountId: 'main',
+        targetId: 'cash',
+        amount: 12000,
+        description: 'Internal transfer',
+        date: '2026-10-31',
+      );
+
+      final estimate = await estimateVariableSpending(
+        db,
+        DateTime(2026, 11, 30),
+      );
+      expect(estimate.start, '2026-08-01');
+      expect(estimate.end, '2026-10-31');
+      expect(estimate.byCurrency['HUF'], {'Élelmiszer': 4500000});
+      expect(estimate.byCurrency['EUR'], isEmpty);
+      expect(estimate.insufficientHistory, isEmpty);
+    },
+  );
 }

@@ -1393,6 +1393,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                   const Text(
                     'A becsléshez legalább három lezárt hónapnyi számlaelőzmény szükséges.',
                   ),
+                if (estimate.byCurrency.isNotEmpty &&
+                    estimate.insufficientHistory.isNotEmpty)
+                  Text(
+                    'Elégtelen előzmény: '
+                    '${(estimate.insufficientHistory.toList()..sort()).join(', ')}.',
+                  ),
                 for (final currency in estimate.byCurrency.entries) ...[
                   const Divider(),
                   Text(

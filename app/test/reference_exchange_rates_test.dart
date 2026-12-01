@@ -52,6 +52,11 @@ void main() {
     final conversions = ManualExchangeRates(db);
     await conversions.saveRate('EUR', 'HUF', '390');
     await conversions.saveRate('KWD', 'HUF', '1200');
+    await service.setEnabled(true);
+    expect(await service.cached(), isNull);
+    expect(await conversions.converted(100, 'EUR', 'HUF'), 39000);
+    await service.setEnabled(false);
+
     await service.refresh(now: now);
     await service.refresh(now: now.add(const Duration(hours: 2)));
     expect(calls, 1);
