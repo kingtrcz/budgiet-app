@@ -221,22 +221,22 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forUser(String uid)
     : super(driftDatabase(name: 'budgiet_user_${Uri.encodeComponent(uid)}'));
   AppDatabase.forTesting(super.executor);
+  static const defaultCategories = <String, ({String name, String type})>{
+    'salary': (name: 'Fizetés', type: 'income'),
+    'other_income': (name: 'Egyéb bevétel', type: 'income'),
+    'food': (name: 'Élelmiszer', type: 'expense'),
+    'housing': (name: 'Lakhatás', type: 'expense'),
+    'transport': (name: 'Közlekedés', type: 'expense'),
+    'other_expense': (name: 'Egyéb kiadás', type: 'expense'),
+  };
+
   Future<void> seedCategories() async {
-    for (final entry in const {
-      'salary': 'Fizetés',
-      'other_income': 'Egyéb bevétel',
-      'food': 'Élelmiszer',
-      'housing': 'Lakhatás',
-      'transport': 'Közlekedés',
-      'other_expense': 'Egyéb kiadás',
-    }.entries) {
+    for (final entry in defaultCategories.entries) {
       await into(categories).insert(
         CategoriesCompanion.insert(
           id: entry.key,
-          name: entry.value,
-          type: ['salary', 'other_income'].contains(entry.key)
-              ? 'income'
-              : 'expense',
+          name: entry.value.name,
+          type: entry.value.type,
         ),
       );
     }

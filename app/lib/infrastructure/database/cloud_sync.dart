@@ -562,7 +562,7 @@ class CloudSync {
         cloud: cloud,
         baseline: local.$2,
         restorePending: local.$3,
-        isPristine: () => _empty(local.$1),
+        isPristine: () => isPristineSnapshot(local.$1),
       )) {
         case SyncDecision.acknowledge:
           await _acknowledgeCloud(local.$1);
@@ -614,10 +614,24 @@ class CloudSync {
     return !stopped && user != null && user.uid == uid && user.emailVerified;
   }
 
-  static bool _empty(String payload) {
+  static bool isPristineSnapshot(String payload) {
     final data = jsonDecode(payload) as Map<String, dynamic>;
-    // Only untouched seed data may be replaced on a new device.
-    if ((data['categories'] as List).length != 6) return false;
+    final categories = data['categories'] as List;
+    final remainingDefaults = Map.of(AppDatabase.defaultCategories);
+
+    if (categories.length != remainingDefaults.length) return false;
+
+    for (final row in categories) {
+      final category = row as Map<String, dynamic>;
+      final expected = remainingDefaults.remove(category['id']);
+      if (expected == null ||
+          category['name'] != expected.name ||
+          category['type'] != expected.type ||
+          category['parent_id'] != null) {
+        return false;
+      }
+    }
+
     return tables
         .where((t) => t != 'currencies' && t != 'categories')
         .every((t) => (data[t] as List).isEmpty);
